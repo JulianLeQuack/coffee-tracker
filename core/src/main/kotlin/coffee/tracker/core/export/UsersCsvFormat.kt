@@ -3,12 +3,13 @@ package coffee.tracker.core.export
 import coffee.tracker.core.admin.UserBalance
 import coffee.tracker.core.model.User
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
-/** `nutzer.csv`: ';' separated, UTF-8 with BOM (German Excel), RFC-4180 style quoting. */
+/** `nutzer-YYYY-MM-DD.csv`: ';' separated, UTF-8 with BOM (German Excel), RFC-4180 style quoting. */
 class UsersCsvFormat(private val zone: ZoneId) {
 
     /** Encodes users with balances; [exportedAt] is written into every row. */
@@ -95,7 +96,17 @@ class UsersCsvFormat(private val zone: ZoneId) {
     }
 
     companion object {
-        const val FILE_NAME = "nutzer.csv"
+        /** Name of the file before per-day files were introduced; only read by the restore fallback. */
+        const val LEGACY_FILE_NAME = "nutzer.csv"
+        private val DATED_NAME = Regex("""^nutzer-(\d{4}-\d{2}-\d{2})\.csv$""")
+
+        /** File name for the export of [date]: `nutzer-YYYY-MM-DD.csv`. */
+        fun fileName(date: LocalDate): String = "nutzer-$date.csv"
+
+        /** The date encoded in [fileName], or null if it is not a dated users file. */
+        fun dateOf(fileName: String): LocalDate? =
+            DATED_NAME.matchEntire(fileName)?.let { runCatching { LocalDate.parse(it.groupValues[1]) }.getOrNull() }
+
         val HEADER = listOf(
             "id", "name", "pinHash", "minBalanceCents", "balanceCents", "active", "createdAt", "exportedAt",
         )

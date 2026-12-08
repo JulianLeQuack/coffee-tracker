@@ -32,13 +32,16 @@ class RestoreServiceTest {
 
     private fun user(id: String, name: String = id) = User(id, name, "hash-$id", -1000, true, created)
 
-    private fun seedTarget(rows: List<UserBalance>, version: Int = 1) {
-        target.files["nutzer.csv"] = csv.encode(rows, clock.instant())
+    private fun seedTarget(
+        rows: List<UserBalance>, version: Int = 1, csvName: String = "nutzer-2026-12-08.csv",
+        jsonName: String = "einstellungen-2026-12-08.json",
+    ) {
+        target.files[csvName] = csv.encode(rows, clock.instant())
         val json = SettingsJsonFormat.encode(
             listOf(Product("p1", "Kaffee", 55, true, 0)),
             Settings(paypalMeUrl = "https://paypal.me/x", exportTime = LocalTime.of(20, 15), adminPinHash = "adminhash"),
         ).toString(Charsets.UTF_8).replace("\"schemaVersion\": 1", "\"schemaVersion\": $version")
-        target.files["einstellungen.json"] = json.toByteArray()
+        target.files[jsonName] = json.toByteArray()
     }
 
     private fun service(repo: InMemoryLedgerRepository) = RestoreService(repo, target, clock, SequenceIds("co"), zone)
@@ -90,7 +93,7 @@ class RestoreServiceTest {
         val repo = InMemoryLedgerRepository()
         assertIs<RestoreResult.Invalid>(service(repo).restore())
         seedTarget(listOf(UserBalance(user("a"), 0)))
-        target.files.remove("einstellungen.json")
+        target.files.remove("einstellungen-2026-12-08.json")
         assertIs<RestoreResult.Invalid>(service(repo).restore())
     }
 
@@ -107,9 +110,35 @@ class RestoreServiceTest {
         seedTarget(listOf(UserBalance(user("a"), 0)), version = 2)
         assertIs<RestoreResult.Invalid>(service(repo).restore())
 
-        target.files["nutzer.csv"] = "garbage".toByteArray()
+        target.files["nutzer-2026-12-08.csv"] = "garbage".toByteArray()
         assertIs<RestoreResult.Invalid>(service(repo).restore())
 
         assertEquals(listOf("keep"), repo.users().map { it.id })
+    }
+
+    @Test fun `restores from the newest date having both files`() = runTest {
+        seedTarget(listOf(UserBalance(user("old"), 0)), csvName = "nutzer-2026-12-05.csv", jsonName = "einstellungen-2026-12-05.json")
+        seedTarget(listOf(UserBalance(user("mid"), 0)), csvName = "nutzer-2026-12-07.csv", jsonName = "einstellungen-2026-12-07.json")
+        // newest csv has no matching settings file and must be ignored
+        target.files["nutzer-2026-12-09.csv"] = csv.encode(listOf(UserBalance(user("lonely"), 0)), clock.instant())
+        target.files["nutzer-2026-12-08.csv.tmp"] = "garbage".toByteArray()
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore())
+        assertEquals(listOf("mid"), repo.users().map { it.id })
+    }
+
+    @Test fun `falls back to legacy undated files`() = runTest {
+        seedTarget(listOf(UserBalance(user("legacy"), 0)), csvName = "nutzer.csv", jsonName = "einstellungen.json")
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore())
+        assertEquals(listOf("legacy"), repo.users().map { it.id })
+    }
+
+    @Test fun `dated pair wins over legacy files`() = runTest {
+        seedTarget(listOf(UserBalance(user("legacy"), 0)), csvName = "nutzer.csv", jsonName = "einstellungen.json")
+        seedTarget(listOf(UserBalance(user("dated"), 0)))
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore())
+        assertEquals(listOf("dated"), repo.users().map { it.id })
     }
 }

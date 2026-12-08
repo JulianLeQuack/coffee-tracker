@@ -8,13 +8,17 @@ import coffee.tracker.core.model.User
 import coffee.tracker.core.repo.LedgerRepository
 import coffee.tracker.core.security.PinHasher
 import java.time.Clock
+import java.security.SecureRandom
 import java.time.LocalTime
+import java.util.Random
+import kotlin.random.asKotlinRandom
 
 /** A user with the current ledger balance. */
 data class UserBalance(val user: User, val balanceCents: Cents)
 
 enum class AdminError {
     BLANK_NAME, INVALID_PIN_FORMAT, PIN_TAKEN, USER_NOT_FOUND, PRODUCT_NOT_FOUND, INVALID_PRICE, INVALID_MIN_BALANCE,
+    NO_FREE_PIN,
 }
 
 sealed interface AdminResult<out T> {
@@ -29,6 +33,7 @@ class AdminService(
     private val authenticator: PinAuthenticator,
     private val clock: Clock,
     private val idGenerator: () -> String,
+    private val random: Random = SecureRandom(),
 ) {
     /** Creates an active user with the default minimum balance from the settings. */
     suspend fun createUser(name: String, pin: String): AdminResult<User> = repo.atomically {
@@ -46,6 +51,22 @@ class AdminService(
                 AdminResult.Ok(user)
             }
         }
+    }
+
+    /**
+     * Returns a random 4-digit user PIN that no user (active or inactive) uses. Trivial PINs
+     * (all digits equal, straight ascending or descending sequences) are never returned.
+     * Tries random candidates first, then scans all remaining ones in shuffled order.
+     */
+    suspend fun generateFreeUserPin(): AdminResult<String> {
+        suspend fun free(pin: String) = !authenticator.isUserPinTaken(pin)
+        repeat(RANDOM_PIN_TRIES) {
+            val pin = "%04d".format(random.nextInt(10_000))
+            if (!isTrivialPin(pin) && free(pin)) return AdminResult.Ok(pin)
+        }
+        val all = (0 until 10_000).map { "%04d".format(it) }.filterNot(::isTrivialPin).shuffled(random.asKotlinRandom())
+        for (pin in all) if (free(pin)) return AdminResult.Ok(pin)
+        return fail(AdminError.NO_FREE_PIN)
     }
 
     suspend fun renameUser(userId: String, name: String): AdminResult<User> =
@@ -134,5 +155,15 @@ class AdminService(
         AdminResult.Ok(Unit)
     }
 
+    private fun isTrivialPin(pin: String): Boolean {
+        val d = pin.map { it - '0' }
+        val steps = d.zipWithNext { a, b -> b - a }
+        return steps.all { it == 0 } || steps.all { it == 1 } || steps.all { it == -1 }
+    }
+
     private fun fail(error: AdminError): AdminResult.Error = AdminResult.Error(error)
+
+    private companion object {
+        const val RANDOM_PIN_TRIES = 50
+    }
 }

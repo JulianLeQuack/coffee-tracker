@@ -110,7 +110,7 @@ internal fun ExportTab(container: AppContainer) {
 
         HorizontalDivider()
         Text("Wiederherstellen", style = MaterialTheme.typography.titleLarge)
-        Text("Liest nutzer.csv und einstellungen.json vom USB-Ordner. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
+        Text("Liest den neuesten Stand (nutzer-JJJJ-MM-TT.csv und einstellungen-JJJJ-MM-TT.json) vom USB-Ordner. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
         BigButton("Wiederherstellen", { confirmRestore = true }, enabled = folderUri != null && !busy)
 
         result?.let {

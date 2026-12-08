@@ -6,15 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -80,8 +81,10 @@ fun PinDotRow(
 
 /**
  * Digit keypad (1-9, 0, backspace) that sizes its keys to the space it is given:
- * key = min(width / 3, height / 4) minus spacing, clamped to 44..120dp. Give it a bounded
- * size (e.g. `Modifier.weight(1f).fillMaxWidth()` or an explicit height); it centres itself.
+ * key = min(width / 3, height / 4) minus spacing, at most 120dp. There is deliberately no
+ * minimum: a minimum larger than the space would overflow and squash the last row. Every key
+ * is a perfect circle (width == height). Give it a bounded size (e.g.
+ * `Modifier.weight(1f).fillMaxWidth()` or an explicit height); it centres itself.
  */
 @Composable
 fun PinKeypad(
@@ -94,7 +97,7 @@ fun PinKeypad(
         val gap = if (maxWidth < 300.dp || maxHeight < 300.dp) 8.dp else 12.dp
         val byWidth = (maxWidth - gap * 2) / 3
         val byHeight = (maxHeight - gap * 3) / 4 // Infinity stays Infinity when height is unbounded
-        val key = min(byWidth, byHeight).coerceIn(44.dp, 120.dp)
+        val key = min(byWidth, byHeight).coerceIn(0.dp, 120.dp)
         val fontSize = (key.value * 0.38f).sp
 
         Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -112,6 +115,7 @@ fun PinKeypad(
     }
 }
 
+/** Round key: a clickable [Surface] with a fixed square size, so nothing can stretch it into an oval. */
 @Composable
 private fun KeypadKey(
     label: String,
@@ -121,20 +125,19 @@ private fun KeypadKey(
     secondary: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Button(
+    val scheme = MaterialTheme.colorScheme
+    val container = if (secondary) scheme.surfaceContainerHighest else scheme.primary
+    val content = if (secondary) scheme.onSurface else scheme.onPrimary
+    Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(size),
-        contentPadding = PaddingValues(0.dp),
-        colors = if (secondary) {
-            ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            )
-        } else {
-            ButtonDefaults.buttonColors()
-        },
+        modifier = Modifier.requiredSize(size),
+        shape = CircleShape,
+        color = if (enabled) container else scheme.onSurface.copy(alpha = 0.12f),
+        contentColor = if (enabled) content else scheme.onSurface.copy(alpha = 0.38f),
     ) {
-        Text(label, fontSize = fontSize)
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = fontSize)
+        }
     }
 }

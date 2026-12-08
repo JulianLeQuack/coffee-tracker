@@ -20,8 +20,10 @@ sealed interface RestoreResult {
 }
 
 /**
- * Rebuilds the database from `nutzer.csv` and `einstellungen.json`. Transaction history is not
- * restored; each non-zero balance becomes one CARRY_OVER transaction.
+ * Rebuilds the database from the newest date for which both `nutzer-YYYY-MM-DD.csv` and
+ * `einstellungen-YYYY-MM-DD.json` exist; falls back to the legacy undated `nutzer.csv` +
+ * `einstellungen.json` if no dated pair exists. Transaction history is not restored; each
+ * non-zero balance becomes one CARRY_OVER transaction.
  */
 class RestoreService(
     private val repo: LedgerRepository,
@@ -36,10 +38,13 @@ class RestoreService(
         val rows: List<UserBalance>
         val parsed: ParsedSettings
         try {
-            val csv = target.read(UsersCsvFormat.FILE_NAME)
-                ?: return RestoreResult.Invalid("${UsersCsvFormat.FILE_NAME} not found")
-            val json = target.read(SettingsJsonFormat.FILE_NAME)
-                ?: return RestoreResult.Invalid("${SettingsJsonFormat.FILE_NAME} not found")
+            val files = target.list()
+            val usersDates = files.mapNotNull(UsersCsvFormat::dateOf).toSet()
+            val newest = files.mapNotNull(SettingsJsonFormat::dateOf).filter { it in usersDates }.maxOrNull()
+            val csvName = newest?.let(UsersCsvFormat::fileName) ?: UsersCsvFormat.LEGACY_FILE_NAME
+            val jsonName = newest?.let(SettingsJsonFormat::fileName) ?: SettingsJsonFormat.LEGACY_FILE_NAME
+            val csv = target.read(csvName) ?: return RestoreResult.Invalid("$csvName not found")
+            val json = target.read(jsonName) ?: return RestoreResult.Invalid("$jsonName not found")
             rows = csvFormat.parse(csv)
             parsed = SettingsJsonFormat.parse(json)
         } catch (e: ExportFormatException) {

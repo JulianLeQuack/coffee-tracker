@@ -1,5 +1,6 @@
 package coffee.tracker
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -8,7 +9,6 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +18,7 @@ import coffee.tracker.kiosk.LocalKiosk
 import androidx.compose.runtime.CompositionLocalProvider
 import coffee.tracker.kiosk.VolumeComboDetector
 import coffee.tracker.ui.AppRoot
+import coffee.tracker.ui.CoffeeTheme
 
 class MainActivity : ComponentActivity() {
     private lateinit var kiosk: KioskController
@@ -39,6 +40,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         kiosk = KioskController(this)
+        // Tablets stay in landscape; phones follow the sensor (portrait fits the screens better).
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         val container = (application as CoffeeApp).container
 
         // Back does nothing while in kiosk mode.
@@ -52,7 +59,7 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent {
-            MaterialTheme {
+            CoffeeTheme {
                 CompositionLocalProvider(LocalKiosk provides kiosk) {
                     AppRoot(container)
                 }

@@ -80,6 +80,15 @@ internal fun ExportTab(container: AppContainer) {
             picker.launch(null)
         })
         Text("Letzter Export: " + (s.lastExportAt?.let { format.format(it) } ?: "noch nie"))
+        // Spec: if the stick was missing at export time, the admin mode shows a warning.
+        val exportOverdue = folderUri != null && (s.lastExportAt == null ||
+            java.time.Duration.between(s.lastExportAt, container.clock.instant()) > java.time.Duration.ofHours(26))
+        if (exportOverdue) {
+            Text(
+                "Warnung: Der letzte Export ist älter als einen Tag. USB-Stick prüfen und „Jetzt exportieren“ tippen.",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         HorizontalDivider()
 
         BigButton("Jetzt exportieren", {

@@ -81,23 +81,27 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            when (event.action) {
-                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                    combo.onKeyDown(code)
-                    if (combo.bothHeld) {
-                        handler.removeCallbacks(comboPoll)
-                        handler.postDelayed(comboPoll, POLL_MILLIS)
-                    }
-                }
-                KeyEvent.ACTION_UP -> combo.onKeyUp(code)
+    // onKeyDown/onKeyUp instead of dispatchKeyEvent: overriding ComponentActivity.dispatchKeyEvent
+    // trips lint's RestrictedApi check. Compose does not consume volume keys, so they reach the activity.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isVolumeKey(keyCode)) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount == 0) {
+            combo.onKeyDown(keyCode)
+            if (combo.bothHeld) {
+                handler.removeCallbacks(comboPoll)
+                handler.postDelayed(comboPoll, POLL_MILLIS)
             }
-            if (kiosk.isKioskEnabled) return true // keep volume unchanged in kiosk
         }
-        return super.dispatchKeyEvent(event)
+        return kiosk.isKioskEnabled || super.onKeyDown(keyCode, event) // keep volume unchanged in kiosk
     }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!isVolumeKey(keyCode)) return super.onKeyUp(keyCode, event)
+        combo.onKeyUp(keyCode)
+        return kiosk.isKioskEnabled || super.onKeyUp(keyCode, event)
+    }
+
+    private fun isVolumeKey(code: Int) = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
 
     private companion object {
         const val POLL_MILLIS = 250L

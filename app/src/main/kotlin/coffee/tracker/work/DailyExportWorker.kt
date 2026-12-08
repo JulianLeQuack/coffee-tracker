@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import coffee.tracker.CoffeeApp
+import coffee.tracker.core.export.ExportReport
 import coffee.tracker.core.export.ExportService
 import coffee.tracker.export.SafExportTarget
 
@@ -17,12 +18,17 @@ class DailyExportWorker(context: Context, params: WorkerParameters) : CoroutineW
             val uri = settings.exportFolderUri
                 ?: throw IllegalStateException("No export folder configured")
             val target = SafExportTarget(applicationContext, Uri.parse(uri))
-            ExportService(container.repository, target, container.clock, container.zone).export()
-            Result.success()
+            when (ExportService(container.repository, target, container.clock, container.zone).export()) {
+                is ExportReport.Success -> Result.success()
+                is ExportReport.Failure -> retryOrFail()
+            }
         } catch (e: Exception) {
-            if (runAttemptCount < MAX_ATTEMPTS - 1) Result.retry() else Result.failure()
+            retryOrFail()
         }
     }
+
+    private fun retryOrFail(): Result =
+        if (runAttemptCount < MAX_ATTEMPTS - 1) Result.retry() else Result.failure()
 
     private companion object {
         const val MAX_ATTEMPTS = 3

@@ -2,6 +2,7 @@ package coffee.tracker.ui.admin
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import coffee.tracker.kiosk.LocalKiosk
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ExportTab(container: AppContainer) {
+    val kiosk = LocalKiosk.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
@@ -78,7 +80,10 @@ internal fun ExportTab(container: AppContainer) {
             },
         )
         if (folderUri != null) Text(Uri.parse(folderUri).lastPathSegment ?: folderUri, style = MaterialTheme.typography.bodySmall)
-        BigButton("USB-Ordner wählen", { picker.launch(null) })
+        BigButton("USB-Ordner wählen", {
+            kiosk?.suspendForSystemUi() // the system folder picker cannot open inside lock task
+            picker.launch(null)
+        })
         Text("Letzter Export: " + (s.lastExportAt?.let { format.format(it) } ?: "noch nie"))
         HorizontalDivider()
 

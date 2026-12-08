@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 private const val IDLE_TIMEOUT_MS = 3 * 60 * 1000L
 
 private enum class AdminTab(val title: String) {
-    USERS("Nutzer"), CREDIT("Guthaben"), PRODUCTS("Produkte"), SETTINGS("Einstellungen"), EXPORT("Export")
+    USERS("Nutzer"), CREDIT("Guthaben"), PRODUCTS("Produkte"), SETTINGS("Einstellungen"), EXPORT("Export"), DEVICE("Gerät")
 }
 
 /** Admin mode: side navigation + content. Leaves via [onExit] or after 3 minutes without touch input. */
@@ -87,6 +87,7 @@ fun AdminRoot(container: AppContainer, onExit: () -> Unit) {
                         AdminTab.PRODUCTS -> ProductsTab(container)
                         AdminTab.SETTINGS -> SettingsTab(container)
                         AdminTab.EXPORT -> ExportTab(container)
+                        AdminTab.DEVICE -> DeviceTab()
                     }
                 }
             }

@@ -67,6 +67,19 @@ class KioskController(private val activity: Activity) {
         }
     }
 
+    /**
+     * Leaves lock task for a moment so a system screen (the USB folder picker) can open.
+     * MainActivity.onResume calls [startKiosk] again when the user comes back.
+     */
+    fun suspendForSystemUi() {
+        if (!isDeviceOwner || !isLocked) return
+        try {
+            activity.stopLockTask()
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "stopLockTask failed", e)
+        }
+    }
+
     /** Gives up device owner so the app can be uninstalled. Also leaves kiosk mode first. */
     @Suppress("DEPRECATION")
     fun releaseDeviceOwner() {

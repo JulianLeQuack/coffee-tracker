@@ -14,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coffee.tracker.kiosk.ExitKioskDialog
 import coffee.tracker.kiosk.KioskController
+import coffee.tracker.kiosk.LocalKiosk
+import androidx.compose.runtime.CompositionLocalProvider
 import coffee.tracker.kiosk.VolumeComboDetector
 import coffee.tracker.ui.AppRoot
 
@@ -51,7 +53,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme {
-                AppRoot(container)
+                CompositionLocalProvider(LocalKiosk provides kiosk) {
+                    AppRoot(container)
+                }
                 if (showExitDialog) {
                     ExitKioskDialog(
                         container,

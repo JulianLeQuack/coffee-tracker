@@ -7,7 +7,12 @@ plugins {
 
 android {
     namespace = "coffee.tracker"
-    compileSdk = 37
+    // Compose 1.13 needs Android API 37.1 or later to compile against.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "coffee.tracker"
@@ -35,7 +40,7 @@ android {
 
     sourceSets {
         // Room exports its schema JSONs here; make them available to MigrationTestHelper.
-        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 }
 

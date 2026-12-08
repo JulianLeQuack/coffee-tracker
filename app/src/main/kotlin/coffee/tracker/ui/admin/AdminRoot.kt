@@ -74,12 +74,12 @@ fun AdminRoot(container: AppContainer, onExit: () -> Unit) {
                     if (wide) {
                         Row(Modifier.fillMaxSize()) {
                             SideNav(tab, { tab = it }, onExit)
-                            AdminContent(tab, container, Modifier.weight(1f).fillMaxHeight().padding(16.dp))
+                            AdminContent(tab, container, Modifier.weight(1f).fillMaxHeight().padding(24.dp))
                         }
                     } else {
                         Column(Modifier.fillMaxSize()) {
                             TopNav(tab, { tab = it }, onExit)
-                            AdminContent(tab, container, Modifier.weight(1f).fillMaxWidth().padding(12.dp))
+                            AdminContent(tab, container, Modifier.weight(1f).fillMaxWidth().padding(16.dp))
                         }
                     }
                 }

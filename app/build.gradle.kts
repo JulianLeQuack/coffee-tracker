@@ -3,6 +3,8 @@ plugins {
     // AGP 9 has built-in Kotlin: do NOT apply org.jetbrains.kotlin.android.
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    // Room Gradle plugin: per-variant schema export without debug/release KSP tasks racing on one file.
+    alias(libs.plugins.room)
     alias(libs.plugins.roborazzi)
 }
 
@@ -70,8 +72,8 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {

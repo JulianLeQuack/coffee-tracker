@@ -79,9 +79,32 @@ class AttemptLimiterTest {
         assertFalse(limiter.isLocked())
     }
 
-    @Test fun `admin limiter locks for five minutes`() {
+    @Test fun `admin limiter locks for 30 seconds`() {
         val admin = AttemptLimiter.forAdmin(clock)
         repeat(5) { admin.recordFailure() }
-        assertEquals(clock.instant().plusSeconds(300), admin.lockedUntil())
+        assertEquals(clock.instant().plusSeconds(30), admin.lockedUntil())
+    }
+
+    @Test fun `fifth failure returns lock end immediately`() {
+        repeat(4) { assertNull(limiter.recordFailure()) }
+        assertEquals(clock.instant().plusSeconds(30), limiter.recordFailure())
+    }
+
+    @Test fun `failures during lock do not extend it`() {
+        repeat(5) { limiter.recordFailure() }
+        val until = limiter.lockedUntil()
+        clock.advance(Duration.ofSeconds(10))
+        repeat(10) { assertNull(limiter.recordFailure()) }
+        assertEquals(until, limiter.lockedUntil())
+    }
+
+    @Test fun `second lock cycle is again exactly 30 seconds`() {
+        repeat(5) { limiter.recordFailure() }
+        clock.advance(Duration.ofSeconds(30))
+        assertFalse(limiter.isLocked())
+        repeat(4) { assertNull(limiter.recordFailure()) }
+        assertFalse(limiter.isLocked())
+        assertEquals(clock.instant().plusSeconds(30), limiter.recordFailure())
+        assertEquals(clock.instant().plusSeconds(30), limiter.lockedUntil())
     }
 }

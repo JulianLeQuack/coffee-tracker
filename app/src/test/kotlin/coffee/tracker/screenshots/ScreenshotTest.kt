@@ -82,6 +82,14 @@ abstract class ScreenshotTest(private val device: String) {
         }
     }
 
+    @Test fun coffeeHistory() {
+        compose.setContent { CoffeeTheme { CoffeeScreen(container, user, onDone = {}) } }
+        settle()
+        compose.onNodeWithText("Verlauf").performClick()
+        settle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_11_coffee_verlauf.png")
+    }
+
     @Test fun exitDialog() = shot("10_kiosk_verlassen") { ExitKioskDialog(container, onExit = {}, onDismiss = {}) }
 }
 

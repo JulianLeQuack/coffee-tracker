@@ -1,11 +1,19 @@
 package coffee.tracker.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import coffee.tracker.AppContainer
 import coffee.tracker.core.model.User
 import coffee.tracker.ui.admin.AdminRoot
@@ -38,15 +46,18 @@ fun AppRoot(container: AppContainer) {
         screen = if (container.repository.settings().adminPinHash.isBlank()) Screen.Setup else Screen.Pin
     }
 
-    when (val current = screen) {
-        null -> Unit // loading settings, a few ms
-        Screen.Setup -> SetupScreen(container, onDone = { screen = Screen.Pin })
-        Screen.Pin -> PinScreen(
-            container,
-            onUser = { user -> screen = Screen.Coffee(user) },
-            onAdmin = { screen = Screen.Admin },
-        )
-        is Screen.Coffee -> CoffeeScreen(container, current.user, onDone = { screen = Screen.Pin })
-        Screen.Admin -> AdminRoot(container, onExit = { screen = Screen.Pin })
+    // Edge-to-edge (targetSdk 37): the background fills the window, content stays clear of system bars and cutouts.
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        when (val current = screen) {
+            null -> Unit // loading settings, a few ms
+            Screen.Setup -> SetupScreen(container, onDone = { screen = Screen.Pin })
+            Screen.Pin -> PinScreen(
+                container,
+                onUser = { user -> screen = Screen.Coffee(user) },
+                onAdmin = { screen = Screen.Admin },
+            )
+            is Screen.Coffee -> CoffeeScreen(container, current.user, onDone = { screen = Screen.Pin })
+            Screen.Admin -> AdminRoot(container, onExit = { screen = Screen.Pin })
+        }
     }
 }

@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,7 +63,7 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
         AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
             val compact = layout.isCompact
             val typo = MaterialTheme.typography
-            val pad = if (compact) 12.dp else 24.dp
+            val pad = if (compact) 20.dp else 32.dp
             val gap = if (compact) 8.dp else 16.dp
             Column(modifier = Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.spacedBy(gap)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -87,6 +91,12 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
                     }
                     if (state.phase is CoffeePhase.Selecting) {
                         OutlinedButton(
+                            onClick = vm::onShowHistory,
+                            colors = kioskOutlinedButtonColors(),
+                            modifier = Modifier.height(if (compact) 48.dp else 64.dp),
+                        ) { Text("Verlauf") }
+                        Spacer(Modifier.width(if (compact) 8.dp else 16.dp))
+                        OutlinedButton(
                             onClick = vm::onCancel,
                             colors = kioskOutlinedButtonColors(),
                             modifier = Modifier.height(if (compact) 48.dp else 64.dp),
@@ -98,7 +108,8 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
                     when (val phase = state.phase) {
                         CoffeePhase.Loading, CoffeePhase.Booking -> Unit
                         is CoffeePhase.Selecting ->
-                            if (phase.allDisabled) LimitReached(state.paypalUrl, compact)
+                            if (state.showHistory) HistoryView(state.history, compact, vm::onHideHistory)
+                            else if (phase.allDisabled) LimitReached(state.paypalUrl, compact)
                             else ProductGrid(phase.tiles, columns = if (maxWidth >= 700.dp) 3 else 2, compact, gap, vm::onProductTap)
                         is CoffeePhase.Booked -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -238,5 +249,54 @@ private fun LimitReached(paypalUrl: String, compact: Boolean) {
                 }
             }
         }
+    }
+}
+
+/** The user's own booking history (newest first) with a "Zurück" button. */
+@Composable
+private fun HistoryView(entries: List<HistoryEntry>, compact: Boolean, onBack: () -> Unit) {
+    val typo = MaterialTheme.typography
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 16.dp)) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (entries.isEmpty()) {
+                Text(
+                    "Noch keine Buchungen",
+                    style = if (compact) typo.titleLarge else typo.headlineMedium,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(entries, key = { it.id }) { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = if (compact) 8.dp else 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    entry.description,
+                                    style = if (compact) typo.titleMedium else typo.titleLarge,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(entry.time, style = if (compact) typo.bodyMedium else typo.bodyLarge)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                formatEuro(entry.amountCents),
+                                style = if (compact) typo.titleMedium else typo.titleLarge,
+                                color = if (entry.amountCents < 0) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = onBack,
+            colors = kioskOutlinedButtonColors(),
+            modifier = Modifier.fillMaxWidth().height(if (compact) 48.dp else 64.dp),
+        ) { Text("Zurück") }
     }
 }

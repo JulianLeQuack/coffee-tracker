@@ -100,7 +100,7 @@ internal fun PinContent(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
             val compact = layout.isCompact
-            val pad = if (compact) 12.dp else 24.dp
+            val pad = if (compact) 20.dp else 32.dp
             val landscape = maxWidth > maxHeight
             val title = if (admin) "Admin-PIN" else "PIN eingeben"
             val titleStyle = when (layout) {

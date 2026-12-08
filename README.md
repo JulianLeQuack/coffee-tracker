@@ -12,11 +12,15 @@ USB-Stick exportiert.
 
 ### 1. APK besorgen
 
-**Variante A: fertige APK aus GitHub laden (ohne eigene Entwicklungsumgebung)**
+**Variante A: fertige APK aus den Releases (empfohlen)**
 
-1. Im Repository auf **Actions** gehen und den neuesten grünen Lauf von **CI** auf `main` öffnen.
-2. Unten bei **Artifacts** die Datei **kaffee-kiosk-debug-apk** herunterladen und entpacken.
-   Darin liegt `app-debug.apk`.
+Unter [Releases](https://github.com/JulianLeQuack/coffee-tracker/releases) die neueste Datei
+`kaffee-kiosk-vX.Y.Z.apk` herunterladen. Alle Releases sind mit demselben Schlüssel signiert,
+Updates lassen sich also einfach darüber installieren, ohne dass Daten verloren gehen.
+
+Zum Ausprobieren eines Pull Requests gibt es zusätzlich bei jedem CI-Lauf unter **Actions >
+Artifacts** eine Debug-APK (`kaffee-kiosk-debug-apk`). Die ist mit einem wechselnden
+Schlüssel signiert und gehört nicht aufs Kiosk-Tablet.
 
 **Variante B: selbst bauen**
 
@@ -40,7 +44,7 @@ Die APK liegt dann unter `app/build/outputs/apk/debug/app-debug.apk`.
 3. Gerät per USB anschließen und die Nachfrage am Gerät bestätigen.
 4. Installieren (adb gehört zu den Android SDK Platform-Tools):
    ```
-   adb install -r app-debug.apk
+   adb install -r kaffee-kiosk-vX.Y.Z.apk
    ```
 
 **Ohne Rechner:** APK auf das Gerät kopieren (z. B. per USB-Stick oder Download), in der
@@ -74,12 +78,36 @@ Dabei gilt:
 Alternativ läuft die App im Android-Emulator von Android Studio (Gerät „Pixel Tablet“, Android 16
 oder 17).
 
-## Wichtig vor dem Echtbetrieb: Signaturschlüssel
+## Releases und Signaturschlüssel
 
-Die Debug-APK aus der CI wird bei jedem Lauf mit einem neuen Schlüssel signiert. Android
-installiert ein Update nur über eine App mit demselben Schlüssel, sonst muss die alte App erst
-deinstalliert werden, und dabei gehen alle Daten verloren. Für das Kiosk-Tablet braucht es daher
-vor dem Echtbetrieb einen festen Release-Schlüssel (folgt in Schritt 4).
+Android installiert ein Update nur, wenn es mit demselben Schlüssel signiert ist wie die
+installierte App. Sonst muss die alte App erst deinstalliert werden, und dabei gehen alle Daten
+verloren. Deshalb signiert der Workflow **Release** jede Release-APK mit einem festen Schlüssel.
+
+**Einmalig einrichten:** Unter *Settings > Secrets and variables > Actions* diese vier
+Repository-Secrets anlegen:
+
+| Secret | Inhalt |
+| --- | --- |
+| `KIOSK_KEYSTORE_BASE64` | Keystore-Datei (`.jks`) als Base64 |
+| `KIOSK_KEYSTORE_PASSWORD` | Passwort des Keystores |
+| `KIOSK_KEY_ALIAS` | Alias des Schlüssels |
+| `KIOSK_KEY_PASSWORD` | Passwort des Schlüssels |
+
+Einen eigenen Keystore erzeugt man mit `keytool` (gehört zum JDK):
+
+```
+keytool -genkeypair -keystore kaffee-kiosk-release.jks -storetype PKCS12 \
+  -alias kaffee-kiosk -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Kaffee-Kiosk"
+base64 -w 0 kaffee-kiosk-release.jks   # Ausgabe als KIOSK_KEYSTORE_BASE64 eintragen
+```
+
+Bei PKCS12 sind Keystore- und Schlüsselpasswort gleich. **Keystore und Passwort sicher
+aufbewahren:** Ohne sie lassen sich keine Updates mehr für die installierte App bauen.
+
+**Release erstellen:** *Actions > Release > Run workflow* und eine Version wie `0.2.0` eingeben,
+oder einen Tag `v0.2.0` pushen. Der Workflow baut die signierte APK, prüft die Signatur und
+legt das Release mit der APK an.
 
 ## Entwicklung
 

@@ -25,26 +25,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Release signing: the keystore comes from environment variables (GitHub secrets in the
-    // release workflow), never from the repository. Without them the release APK stays unsigned.
-    val keystoreFile = System.getenv("KIOSK_KEYSTORE_FILE")
+    // Release signing with a fixed key that lives in the repository, so every release can be
+    // installed as an update over the previous one without any secrets to set up.
+    // Trade-off (accepted for private use): anyone with the repo can sign an APK as this app.
     signingConfigs {
-        if (keystoreFile != null) {
-            create("release") {
-                storeFile = file(keystoreFile)
-                storePassword = System.getenv("KIOSK_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KIOSK_KEY_ALIAS")
-                keyPassword = System.getenv("KIOSK_KEY_PASSWORD")
-            }
+        create("release") {
+            storeFile = file("signing/kaffee-kiosk.jks")
+            storePassword = "kaffeekiosk"
+            keyAlias = "kaffee-kiosk"
+            keyPassword = "kaffeekiosk"
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (keystoreFile != null) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

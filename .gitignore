@@ -8,3 +8,4 @@ captures/
 .kotlin/
 *.keystore
 *.jks
+!app/signing/kaffee-kiosk.jks

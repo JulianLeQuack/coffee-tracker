@@ -15,7 +15,7 @@ USB-Stick exportiert.
 **Variante A: fertige APK aus den Releases (empfohlen)**
 
 Unter [Releases](https://github.com/JulianLeQuack/coffee-tracker/releases) die neueste Datei
-`kaffee-kiosk-vX.Y.Z.apk` herunterladen. Alle Releases sind mit demselben Schlüssel signiert,
+`kaffee-kiosk-v0.1.N.apk` herunterladen. Alle Releases sind mit demselben Schlüssel signiert,
 Updates lassen sich also einfach darüber installieren, ohne dass Daten verloren gehen.
 
 Zum Ausprobieren eines Pull Requests gibt es zusätzlich bei jedem CI-Lauf unter **Actions >
@@ -44,7 +44,7 @@ Die APK liegt dann unter `app/build/outputs/apk/debug/app-debug.apk`.
 3. Gerät per USB anschließen und die Nachfrage am Gerät bestätigen.
 4. Installieren (adb gehört zu den Android SDK Platform-Tools):
    ```
-   adb install -r kaffee-kiosk-vX.Y.Z.apk
+   adb install -r kaffee-kiosk-v0.1.N.apk
    ```
 
 **Ohne Rechner:** APK auf das Gerät kopieren (z. B. per USB-Stick oder Download), in der
@@ -78,36 +78,19 @@ Dabei gilt:
 Alternativ läuft die App im Android-Emulator von Android Studio (Gerät „Pixel Tablet“, Android 16
 oder 17).
 
-## Releases und Signaturschlüssel
+## Releases
 
-Android installiert ein Update nur, wenn es mit demselben Schlüssel signiert ist wie die
-installierte App. Sonst muss die alte App erst deinstalliert werden, und dabei gehen alle Daten
-verloren. Deshalb signiert der Workflow **Release** jede Release-APK mit einem festen Schlüssel.
+Jeder Merge auf `main` erzeugt automatisch ein neues Release mit der fertigen APK
+(`kaffee-kiosk-v0.1.N.apk`). Einrichten muss man dafür nichts. Manuell geht es auch über
+*Actions > Release > Run workflow*.
 
-**Einmalig einrichten:** Unter *Settings > Secrets and variables > Actions* diese vier
-Repository-Secrets anlegen:
+Alle Releases sind mit demselben festen Schlüssel aus `app/signing/` signiert. Dadurch lässt sich
+jede neue Version als Update über die alte installieren, ohne dass Daten verloren gehen.
 
-| Secret | Inhalt |
-| --- | --- |
-| `KIOSK_KEYSTORE_BASE64` | Keystore-Datei (`.jks`) als Base64 |
-| `KIOSK_KEYSTORE_PASSWORD` | Passwort des Keystores |
-| `KIOSK_KEY_ALIAS` | Alias des Schlüssels |
-| `KIOSK_KEY_PASSWORD` | Passwort des Schlüssels |
-
-Einen eigenen Keystore erzeugt man mit `keytool` (gehört zum JDK):
-
-```
-keytool -genkeypair -keystore kaffee-kiosk-release.jks -storetype PKCS12 \
-  -alias kaffee-kiosk -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Kaffee-Kiosk"
-base64 -w 0 kaffee-kiosk-release.jks   # Ausgabe als KIOSK_KEYSTORE_BASE64 eintragen
-```
-
-Bei PKCS12 sind Keystore- und Schlüsselpasswort gleich. **Keystore und Passwort sicher
-aufbewahren:** Ohne sie lassen sich keine Updates mehr für die installierte App bauen.
-
-**Release erstellen:** *Actions > Release > Run workflow* und eine Version wie `0.2.0` eingeben,
-oder einen Tag `v0.2.0` pushen. Der Workflow baut die signierte APK, prüft die Signatur und
-legt das Release mit der APK an.
+**Kompromiss:** Der Schlüssel liegt öffentlich im Repository. Wer Zugriff auf das Tablet hat
+(USB-Debugging), könnte also eine eigene, gleich signierte App als Update einspielen. Für den
+privaten Einsatz im Büro ist das in Ordnung. Den Schlüssel **nicht austauschen**, sonst muss die
+App auf dem Tablet neu installiert werden, und dabei gehen alle Daten verloren.
 
 ## Entwicklung
 

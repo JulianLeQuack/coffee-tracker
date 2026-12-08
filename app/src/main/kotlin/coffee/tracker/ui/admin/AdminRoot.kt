@@ -113,19 +113,19 @@ private fun exitButtonColors() = ButtonDefaults.buttonColors(
 /** Tablet / large screen: fixed-width navigation column. */
 @Composable
 private fun SideNav(tab: AdminTab, onSelect: (AdminTab) -> Unit, onExit: () -> Unit) {
-    Column(Modifier.width(200.dp).fillMaxHeight().padding(12.dp)) {
+    Column(Modifier.width(220.dp).fillMaxHeight().padding(12.dp)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Admin", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(8.dp))
             AdminTab.entries.forEach { t ->
-                val modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                val modifier = Modifier.fillMaxWidth().height(52.dp).padding(vertical = 2.dp)
                 if (t == tab) {
-                    Button(onClick = { onSelect(t) }, modifier = modifier) { Text(t.title) }
+                    Button(onClick = { onSelect(t) }, modifier = modifier) { Text(t.title, style = MaterialTheme.typography.titleMedium) }
                 } else {
                     FilledTonalButton(onClick = { onSelect(t) }, colors = adminTonalButtonColors(), modifier = modifier) {
-                        Text(t.title)
+                        Text(t.title, style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

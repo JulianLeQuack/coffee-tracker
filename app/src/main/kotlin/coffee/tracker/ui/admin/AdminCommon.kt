@@ -47,7 +47,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 /** Max content width of an admin page on large screens. */
-internal val AdminMaxWidth = 700.dp
+internal val AdminMaxWidth = 900.dp
 
 /** True when the admin UI is laid out for a narrow (phone) window; provided by [AdminRoot]. */
 internal val LocalAdminCompact = compositionLocalOf { false }

@@ -55,9 +55,15 @@ abstract class ScreenshotTest(private val device: String) {
         Unit
     }
 
+    /** Room loads on a background thread; give it time before capturing. */
+    private fun settle() = repeat(3) {
+        Thread.sleep(200)
+        compose.waitForIdle()
+    }
+
     private fun shot(name: String, content: @Composable () -> Unit) {
         compose.setContent { CoffeeTheme(content) }
-        compose.waitForIdle()
+        settle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_$name.png")
     }
 
@@ -71,7 +77,7 @@ abstract class ScreenshotTest(private val device: String) {
         shot("04_admin_nutzer") { AdminRoot(container, onExit = {}) }
         for ((i, tab) in listOf("Guthaben", "Produkte", "Einstellungen", "Export", "Gerät").withIndex()) {
             compose.onNodeWithText(tab).performClick()
-            compose.waitForIdle()
+            settle()
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_0${5 + i}_admin_$tab.png")
         }
     }

@@ -1,5 +1,6 @@
 package coffee.tracker.ui.user
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -166,6 +167,7 @@ private fun ProductGrid(
                     Button(
                         onClick = { onTap(tile.product) },
                         enabled = tile.enabled,
+                        shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {

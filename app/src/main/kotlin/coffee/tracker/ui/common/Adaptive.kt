@@ -80,7 +80,7 @@ fun PinDotRow(
 
 /**
  * Digit keypad (1-9, 0, backspace) that sizes its keys to the space it is given:
- * key = min(width / 3, height / 4) minus spacing, clamped to 44..96dp. Give it a bounded
+ * key = min(width / 3, height / 4) minus spacing, clamped to 44..120dp. Give it a bounded
  * size (e.g. `Modifier.weight(1f).fillMaxWidth()` or an explicit height); it centres itself.
  */
 @Composable
@@ -94,7 +94,7 @@ fun PinKeypad(
         val gap = if (maxWidth < 300.dp || maxHeight < 300.dp) 8.dp else 12.dp
         val byWidth = (maxWidth - gap * 2) / 3
         val byHeight = (maxHeight - gap * 3) / 4 // Infinity stays Infinity when height is unbounded
-        val key = min(byWidth, byHeight).coerceIn(44.dp, 96.dp)
+        val key = min(byWidth, byHeight).coerceIn(44.dp, 120.dp)
         val fontSize = (key.value * 0.38f).sp
 
         Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {

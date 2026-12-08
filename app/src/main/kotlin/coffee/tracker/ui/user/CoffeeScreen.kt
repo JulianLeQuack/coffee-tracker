@@ -1,6 +1,11 @@
 package coffee.tracker.ui.user
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -182,7 +187,24 @@ private fun ProductGrid(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier.fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            productIconRes(tile.product.name)?.let { icon ->
+                                // Shrinks on short tiles (weight without fill), capped on large ones.
+                                Image(
+                                    painter = painterResource(icon),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .heightIn(max = if (compact) 72.dp else 128.dp)
+                                        .aspectRatio(1f)
+                                        .alpha(if (tile.enabled) 1f else 0.38f),
+                                )
+                                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                            }
                             Text(
                                 tile.product.name,
                                 style = if (compact) typo.titleLarge else typo.headlineMedium,

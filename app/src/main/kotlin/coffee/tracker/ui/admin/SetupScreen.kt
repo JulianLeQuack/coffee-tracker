@@ -37,12 +37,11 @@ private val DEFAULT_PRODUCTS = listOf(
     "Cappuccino" to 50L,
     "Espresso" to 40L,
     "Kaffee" to 40L,
-    "Cappuccino 2x" to 100L,
     "Espresso 2x" to 80L,
     "Kaffee 2x" to 80L,
 )
 
-/** Creates the six default products if the product table is empty. */
+/** Creates the five default products if the product table is empty. */
 internal suspend fun seedDefaultProducts(container: AppContainer) {
     if (container.repository.products().isNotEmpty()) return
     DEFAULT_PRODUCTS.forEachIndexed { index, (name, price) ->

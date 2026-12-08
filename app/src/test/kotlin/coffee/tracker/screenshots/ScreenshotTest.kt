@@ -47,7 +47,7 @@ abstract class ScreenshotTest(private val device: String) {
         admin.setPaypalMeUrl("https://paypal.me/kaffeekasse")
         listOf(
             "Cappuccino" to 50L, "Espresso" to 40L, "Kaffee" to 40L,
-            "Cappuccino 2x" to 100L, "Espresso 2x" to 80L, "Kaffee 2x" to 80L,
+            "Espresso 2x" to 80L, "Kaffee 2x" to 80L,
         ).forEachIndexed { i, (name, price) -> admin.upsertProduct(null, name, price, true, i) }
         user = (admin.createUser("Julian", "1234") as coffee.tracker.core.admin.AdminResult.Ok).value
         admin.createUser("Anna Beispiel", "2345")

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cappuccino. Generated from the approved SVG pictograms (docs/piktogramme). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:pathData="M22,48 C22,40 28,36 34,38 C36,31 44,28 50,32 C55,28 64,31 66,38 C72,37 76,42 74,48 Z"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M22,48 H74 C74,64 64,74 48,74 C32,74 22,64 22,48 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M73,54 C80,54 83,58 82,62 C81,66 76,67 71,64"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M16,80 H80"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

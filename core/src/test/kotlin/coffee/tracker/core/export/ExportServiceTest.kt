@@ -1,0 +1,141 @@
+package coffee.tracker.core.export
+
+import coffee.tracker.core.model.Actor
+import coffee.tracker.core.model.Product
+import coffee.tracker.core.model.Settings
+import coffee.tracker.core.model.Transaction
+import coffee.tracker.core.model.TransactionType
+import coffee.tracker.core.model.User
+import coffee.tracker.core.testing.InMemoryLedgerRepository
+import coffee.tracker.core.testing.MapExportTarget
+import coffee.tracker.core.testing.MutableClock
+import coffee.tracker.core.testing.assertEquals
+import coffee.tracker.core.testing.assertFalse
+import coffee.tracker.core.testing.assertIs
+import coffee.tracker.core.testing.assertNull
+import coffee.tracker.core.testing.assertTrue
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+class ExportServiceTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val repo = InMemoryLedgerRepository()
+    private val target = MapExportTarget()
+    private val clock = MutableClock(Instant.parse("2026-12-08T10:00:00Z"))
+    private val service = ExportService(repo, target, clock, zone)
+    private var n = 0
+
+    @BeforeEach fun setUp() = runTest {
+        repo.upsertUser(User("u1", "Anna", "h", -1000, true, Instant.parse("2026-01-01T00:00:00Z")))
+        repo.upsertProduct(Product("p1", "Kaffee", 50, true, 0))
+        repo.saveSettings(Settings(exportFolderUri = "content://usb"))
+    }
+
+    private suspend fun coffeeAt(iso: String) {
+        repo.append(
+            Transaction("t${++n}", Instant.parse(iso), "u1", TransactionType.COFFEE, "p1", -50, null, Actor.USER, null),
+        )
+    }
+
+    private fun success(r: ExportReport) = assertIs<ExportReport.Success>(r)
+    private fun logs() = target.files.keys.filter { it.endsWith(".jsonl") }.sorted()
+
+    @Test fun `first export writes every day with transactions plus today`() = runTest {
+        coffeeAt("2026-12-05T08:00:00Z")
+        coffeeAt("2026-12-07T08:00:00Z")
+        val report = success(service.export())
+        assertEquals(listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl"), logs())
+        assertEquals(
+            listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl", "nutzer.csv", "einstellungen.json"),
+            report.writtenFiles,
+        )
+        assertEquals(clock.instant(), repo.settings().lastExportAt)
+        assertEquals(0, target.files.getValue("kaffee-2026-12-08.jsonl").size.toLong())
+        assertTrue(target.text("kaffee-2026-12-05.jsonl").contains("\"userName\":\"Anna\""))
+    }
+
+    @Test fun `first export without transactions writes only today and device files`() = runTest {
+        success(service.export())
+        assertEquals(listOf("kaffee-2026-12-08.jsonl"), logs())
+        assertTrue(target.exists("nutzer.csv"))
+        assertTrue(target.exists("einstellungen.json"))
+        assertFalse(target.text("einstellungen.json").contains("content://usb"))
+        assertTrue(target.text("nutzer.csv").contains("Anna"))
+    }
+
+    @Test fun `bookings after the late export land in yesterdays file on next export`() = runTest {
+        clock.set(Instant.parse("2026-12-07T22:30:00Z")) // 23:30 Berlin
+        coffeeAt("2026-12-07T22:00:00Z")
+        success(service.export())
+        assertEquals(1, target.text("kaffee-2026-12-07.jsonl").lines().count { it.isNotBlank() })
+        coffeeAt("2026-12-07T22:45:00Z") // 23:45 Berlin
+        clock.set(Instant.parse("2026-12-08T22:30:00Z"))
+        success(service.export())
+        assertEquals(2, target.text("kaffee-2026-12-07.jsonl").lines().count { it.isNotBlank() })
+        assertTrue(target.files.containsKey("kaffee-2026-12-08.jsonl"))
+    }
+
+    @Test fun `days before the last export are never touched or recreated`() = runTest {
+        coffeeAt("2026-12-01T08:00:00Z")
+        coffeeAt("2026-12-02T08:00:00Z")
+        repo.saveSettings(repo.settings().copy(lastExportAt = Instant.parse("2026-12-05T10:00:00Z")))
+        target.files["kaffee-2026-12-01.jsonl"] = "OLD".toByteArray()
+        coffeeAt("2026-12-05T09:00:00Z")
+        coffeeAt("2026-12-06T09:00:00Z")
+        coffeeAt("2026-12-07T09:00:00Z")
+        success(service.export())
+        assertEquals("OLD", target.text("kaffee-2026-12-01.jsonl"))
+        assertFalse(target.files.containsKey("kaffee-2026-12-02.jsonl"))
+        assertEquals(
+            listOf("kaffee-2026-12-01.jsonl", "kaffee-2026-12-05.jsonl", "kaffee-2026-12-06.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl"),
+            logs(),
+        )
+    }
+
+    @Test fun `missed days are written, days without transactions are skipped`() = runTest {
+        repo.saveSettings(repo.settings().copy(lastExportAt = Instant.parse("2026-12-03T22:30:00Z")))
+        coffeeAt("2026-12-06T09:00:00Z")
+        success(service.export())
+        assertEquals(listOf("kaffee-2026-12-06.jsonl", "kaffee-2026-12-08.jsonl"), logs())
+    }
+
+    @Test fun `day boundaries follow the configured zone`() = runTest {
+        coffeeAt("2026-12-07T23:30:00Z") // 00:30 on the 8th in Berlin
+        success(service.export())
+        assertEquals(listOf("kaffee-2026-12-08.jsonl"), logs())
+        assertEquals(1, target.text("kaffee-2026-12-08.jsonl").lines().count { it.isNotBlank() })
+    }
+
+    @Test fun `csv contains current balances`() = runTest {
+        coffeeAt("2026-12-08T08:00:00Z")
+        success(service.export())
+        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer.csv"))
+        assertEquals(-50L, rows.single().balanceCents)
+    }
+
+    @Test fun `failure is reported and lastExportAt is kept`() = runTest {
+        val before = Instant.parse("2026-12-01T10:00:00Z")
+        repo.saveSettings(repo.settings().copy(lastExportAt = before))
+        target.failOnWrite = true
+        val r = assertIs<ExportReport.Failure>(service.export())
+        assertTrue(r.message.contains("USB"))
+        assertEquals(before, repo.settings().lastExportAt)
+    }
+
+    @Test fun `failure on first export leaves lastExportAt null and retry succeeds`() = runTest {
+        target.failOnWrite = true
+        assertIs<ExportReport.Failure>(service.export())
+        assertNull(repo.settings().lastExportAt)
+        target.failOnWrite = false
+        success(service.export())
+        assertEquals(clock.instant(), repo.settings().lastExportAt)
+    }
+
+    @Test fun `export keeps folder uri in settings`() = runTest {
+        success(service.export())
+        assertEquals("content://usb", repo.settings().exportFolderUri)
+    }
+}

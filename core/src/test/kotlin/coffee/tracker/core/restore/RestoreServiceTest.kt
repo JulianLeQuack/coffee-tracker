@@ -1,0 +1,115 @@
+package coffee.tracker.core.restore
+
+import coffee.tracker.core.admin.UserBalance
+import coffee.tracker.core.export.ExportService
+import coffee.tracker.core.export.SettingsJsonFormat
+import coffee.tracker.core.export.UsersCsvFormat
+import coffee.tracker.core.model.Actor
+import coffee.tracker.core.model.Product
+import coffee.tracker.core.model.Settings
+import coffee.tracker.core.model.Transaction
+import coffee.tracker.core.model.TransactionType
+import coffee.tracker.core.model.User
+import coffee.tracker.core.testing.InMemoryLedgerRepository
+import coffee.tracker.core.testing.MapExportTarget
+import coffee.tracker.core.testing.MutableClock
+import coffee.tracker.core.testing.SequenceIds
+import coffee.tracker.core.testing.assertEquals
+import coffee.tracker.core.testing.assertIs
+import coffee.tracker.core.testing.assertNull
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+
+class RestoreServiceTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val clock = MutableClock(Instant.parse("2026-12-08T10:00:00Z"))
+    private val target = MapExportTarget()
+    private val csv = UsersCsvFormat(zone)
+    private val created = Instant.parse("2026-01-01T00:00:00Z")
+
+    private fun user(id: String, name: String = id) = User(id, name, "hash-$id", -1000, true, created)
+
+    private fun seedTarget(rows: List<UserBalance>, version: Int = 1) {
+        target.files["nutzer.csv"] = csv.encode(rows, clock.instant())
+        val json = SettingsJsonFormat.encode(
+            listOf(Product("p1", "Kaffee", 55, true, 0)),
+            Settings(paypalMeUrl = "https://paypal.me/x", exportTime = LocalTime.of(20, 15), adminPinHash = "adminhash"),
+        ).toString(Charsets.UTF_8).replace("\"schemaVersion\": 1", "\"schemaVersion\": $version")
+        target.files["einstellungen.json"] = json.toByteArray()
+    }
+
+    private fun service(repo: InMemoryLedgerRepository) = RestoreService(repo, target, clock, SequenceIds("co"), zone)
+
+    @Test fun `restores users products settings and carry over balances`() = runTest {
+        seedTarget(listOf(UserBalance(user("a"), -250), UserBalance(user("b"), 0), UserBalance(user("c"), 1000)))
+        val repo = InMemoryLedgerRepository()
+        repo.upsertUser(user("old"))
+        repo.saveSettings(Settings(exportFolderUri = "content://usb", lastExportAt = Instant.EPOCH))
+
+        val r = assertIs<RestoreResult.Success>(service(repo).restore())
+        assertEquals(3, r.userCount.toLong())
+        assertEquals(1, r.productCount.toLong())
+        assertEquals(2, r.carryOverCount.toLong())
+
+        assertEquals(listOf("a", "b", "c"), repo.users().map { it.id })
+        assertEquals(-250, repo.balance("a"))
+        assertEquals(0, repo.balance("b"))
+        assertEquals(1000, repo.balance("c"))
+        val tx = repo.transactionsForUser("a").single()
+        assertEquals(TransactionType.CARRY_OVER, tx.type)
+        assertEquals(Actor.SYSTEM, tx.createdBy)
+        assertEquals("Übertrag aus Wiederherstellung", tx.comment)
+        assertEquals(clock.instant(), tx.timestamp)
+        assertEquals(0, repo.transactionsForUser("b").size.toLong())
+
+        val s = repo.settings()
+        assertEquals("content://usb", s.exportFolderUri)
+        assertNull(s.lastExportAt)
+        assertEquals("https://paypal.me/x", s.paypalMeUrl)
+        assertEquals(LocalTime.of(20, 15), s.exportTime)
+        assertEquals("adminhash", s.adminPinHash)
+        assertEquals(55L, repo.products().single().priceCents)
+    }
+
+    @Test fun `full export and restore round trip keeps balances`() = runTest {
+        val src = InMemoryLedgerRepository()
+        src.upsertUser(user("a", "Jürgen; \"J\""))
+        src.upsertProduct(Product("p1", "Kaffee", 50, true, 0))
+        src.append(Transaction("t", clock.instant(), "a", TransactionType.COFFEE, "p1", -50, null, Actor.USER, null))
+        ExportService(src, target, clock, zone).export()
+        val dst = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(dst).restore())
+        assertEquals("Jürgen; \"J\"", dst.user("a")?.name)
+        assertEquals(-50, dst.balance("a"))
+    }
+
+    @Test fun `missing files are invalid`() = runTest {
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+        seedTarget(listOf(UserBalance(user("a"), 0)))
+        target.files.remove("einstellungen.json")
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+    }
+
+    @Test fun `validation errors leave the database untouched`() = runTest {
+        val repo = InMemoryLedgerRepository()
+        repo.upsertUser(user("keep"))
+
+        seedTarget(emptyList())
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+
+        seedTarget(listOf(UserBalance(user("a"), 0), UserBalance(user("a"), 5)))
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+
+        seedTarget(listOf(UserBalance(user("a"), 0)), version = 2)
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+
+        target.files["nutzer.csv"] = "garbage".toByteArray()
+        assertIs<RestoreResult.Invalid>(service(repo).restore())
+
+        assertEquals(listOf("keep"), repo.users().map { it.id })
+    }
+}

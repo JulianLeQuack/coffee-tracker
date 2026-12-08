@@ -30,11 +30,12 @@ internal fun centsToInput(cents: Cents): String = formatEuroAdmin(cents).removeS
 internal fun AdminError.message(): String = when (this) {
     AdminError.BLANK_NAME -> "Bitte einen Namen eingeben"
     AdminError.INVALID_PIN_FORMAT -> "Die PIN hat das falsche Format"
-    AdminError.PIN_TAKEN -> "Diese PIN ist schon vergeben"
+    AdminError.PIN_TAKEN -> "Diese PIN ist bereits vergeben. Bitte eine andere PIN wählen."
     AdminError.USER_NOT_FOUND -> "Nutzer nicht gefunden"
     AdminError.PRODUCT_NOT_FOUND -> "Produkt nicht gefunden"
     AdminError.INVALID_PRICE -> "Der Preis muss größer als 0 sein"
     AdminError.INVALID_MIN_BALANCE -> "Die Minusgrenze muss 0 oder negativ sein"
+    AdminError.NO_FREE_PIN -> "Keine freie PIN mehr verfügbar"
 }
 
 internal fun TransactionType.label(): String = when (this) {

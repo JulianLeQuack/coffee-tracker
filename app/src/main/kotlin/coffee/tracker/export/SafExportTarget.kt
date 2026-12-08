@@ -32,14 +32,48 @@ class SafExportTarget(context: Context, private val treeUri: Uri) : ExportTarget
         root().findFile(fileName) != null
     }
 
+    /**
+     * Writes [fileName] safely: first into `<fileName>.tmp`, then the old file is deleted and the
+     * temporary one renamed. A failure while writing therefore never destroys the previous file.
+     * If the provider cannot rename, the data is written directly into [fileName] instead.
+     */
     override suspend fun write(fileName: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
         val dir = root()
+        val tmpName = fileName + TMP_SUFFIX
+        dir.findFile(tmpName)?.delete() // leftover of an interrupted write
+
+        val tmp = dir.createFile(TMP_MIME, tmpName) ?: throw IOException("Cannot create $tmpName in $treeUri")
+        try {
+            writeBytes(tmp, bytes)
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+
+        dir.findFile(fileName)?.delete()
+        // tmp.name may differ from tmpName (providers can append " (1)"); we rename the document itself.
+        val renamed = try {
+            tmp.renameTo(fileName) && dir.findFile(fileName) != null
+        } catch (e: Exception) {
+            false
+        }
+        if (!renamed) {
+            tmp.delete()
+            writeDirect(dir, fileName, bytes)
+        }
+    }
+
+    private fun writeDirect(dir: DocumentFile, fileName: String, bytes: ByteArray) {
         val file = dir.findFile(fileName)
             ?: dir.createFile(mimeFor(fileName), fileName)
             ?: throw IOException("Cannot create $fileName in $treeUri")
+        writeBytes(file, bytes)
+    }
+
+    private fun writeBytes(file: DocumentFile, bytes: ByteArray) {
         // "wt" = write + truncate
         val out = appContext.contentResolver.openOutputStream(file.uri, "wt")
-            ?: throw IOException("Cannot open $fileName for writing")
+            ?: throw IOException("Cannot open ${file.name} for writing")
         out.use { it.write(bytes) }
     }
 
@@ -50,6 +84,11 @@ class SafExportTarget(context: Context, private val treeUri: Uri) : ExportTarget
     }
 
     override suspend fun list(): List<String> = withContext(Dispatchers.IO) {
-        root().listFiles().mapNotNull { it.name }
+        root().listFiles().mapNotNull { it.name }.filterNot { it.endsWith(TMP_SUFFIX) }
+    }
+
+    private companion object {
+        const val TMP_SUFFIX = ".tmp"
+        const val TMP_MIME = "application/octet-stream"
     }
 }

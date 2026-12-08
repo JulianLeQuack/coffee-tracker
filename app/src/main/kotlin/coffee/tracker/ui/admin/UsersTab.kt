@@ -126,7 +126,14 @@ internal fun UsersTab(container: AppContainer) {
                 },
             ) {
                 AdminTextField(name, { name = it }, "Name")
-                PinField(pin, { pin = it }, "4-stellige PIN", 4)
+                PinField(pin, { pin = it }, "4-stellige PIN", 4, onGenerate = {
+                    scope.launch {
+                        when (val r = admin.generateFreeUserPin()) {
+                            is AdminResult.Ok -> { pin = r.value; error = null }
+                            is AdminResult.Error -> error = r.error.message()
+                        }
+                    }
+                })
             }
         }
         is UserDialog.Rename -> {
@@ -159,7 +166,16 @@ internal fun UsersTab(container: AppContainer) {
                         }
                     }
                 },
-            ) { PinField(pin, { pin = it }, "Neue 4-stellige PIN", 4) }
+            ) {
+                PinField(pin, { pin = it }, "Neue 4-stellige PIN", 4, onGenerate = {
+                    scope.launch {
+                        when (val r = admin.generateFreeUserPin()) {
+                            is AdminResult.Ok -> { pin = r.value; error = null }
+                            is AdminResult.Error -> error = r.error.message()
+                        }
+                    }
+                })
+            }
         }
         is UserDialog.Limit -> {
             var text by remember { mutableStateOf(centsToInput(d.user.minBalanceCents)) }

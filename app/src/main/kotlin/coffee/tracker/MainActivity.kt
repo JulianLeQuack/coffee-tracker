@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,6 +39,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Draw edge-to-edge with transparent bars; AppRoot pads content by WindowInsets.safeDrawing
+        // (status/navigation bars and the front-camera cutout).
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         kiosk = KioskController(this)
         // Tablets stay in landscape; phones follow the sensor (portrait fits the screens better).

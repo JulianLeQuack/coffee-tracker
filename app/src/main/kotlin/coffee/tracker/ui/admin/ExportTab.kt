@@ -80,6 +80,15 @@ internal fun ExportTab(container: AppContainer) {
             picker.launch(null)
         })
         Text("Letzter Export: " + (s.lastExportAt?.let { format.format(it) } ?: "noch nie"))
+        // Spec: if the stick was missing at export time, the admin mode shows a warning.
+        val exportOverdue = folderUri != null && (s.lastExportAt == null ||
+            java.time.Duration.between(s.lastExportAt, container.clock.instant()) > java.time.Duration.ofHours(26))
+        if (exportOverdue) {
+            Text(
+                "Warnung: Der letzte Export ist älter als einen Tag. USB-Stick prüfen und „Jetzt exportieren“ tippen.",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         HorizontalDivider()
 
         BigButton("Jetzt exportieren", {
@@ -110,7 +119,7 @@ internal fun ExportTab(container: AppContainer) {
 
         HorizontalDivider()
         Text("Wiederherstellen", style = MaterialTheme.typography.titleLarge)
-        Text("Liest nutzer.csv und einstellungen.json vom USB-Ordner. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
+        Text("Liest den neuesten Stand (nutzer-JJJJ-MM-TT.csv und einstellungen-JJJJ-MM-TT.json) vom USB-Ordner. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
         BigButton("Wiederherstellen", { confirmRestore = true }, enabled = folderUri != null && !busy)
 
         result?.let {

@@ -16,6 +16,9 @@ import coffee.tracker.core.testing.assertNull
 import coffee.tracker.core.testing.assertTrue
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -49,7 +52,7 @@ class ExportServiceTest {
         val report = success(service.export())
         assertEquals(listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl"), logs())
         assertEquals(
-            listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl", "nutzer.csv", "einstellungen.json"),
+            listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl", "nutzer-2026-12-08.csv", "einstellungen-2026-12-08.json"),
             report.writtenFiles,
         )
         assertEquals(clock.instant(), repo.settings().lastExportAt)
@@ -60,10 +63,10 @@ class ExportServiceTest {
     @Test fun `first export without transactions writes only today and device files`() = runTest {
         success(service.export())
         assertEquals(listOf("kaffee-2026-12-08.jsonl"), logs())
-        assertTrue(target.exists("nutzer.csv"))
-        assertTrue(target.exists("einstellungen.json"))
-        assertFalse(target.text("einstellungen.json").contains("content://usb"))
-        assertTrue(target.text("nutzer.csv").contains("Anna"))
+        assertTrue(target.exists("nutzer-2026-12-08.csv"))
+        assertTrue(target.exists("einstellungen-2026-12-08.json"))
+        assertFalse(target.text("einstellungen-2026-12-08.json").contains("content://usb"))
+        assertTrue(target.text("nutzer-2026-12-08.csv").contains("Anna"))
     }
 
     @Test fun `bookings after the late export land in yesterdays file on next export`() = runTest {
@@ -112,7 +115,7 @@ class ExportServiceTest {
     @Test fun `csv contains current balances`() = runTest {
         coffeeAt("2026-12-08T08:00:00Z")
         success(service.export())
-        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer.csv"))
+        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer-2026-12-08.csv"))
         assertEquals(-50L, rows.single().balanceCents)
     }
 
@@ -137,5 +140,44 @@ class ExportServiceTest {
     @Test fun `export keeps folder uri in settings`() = runTest {
         success(service.export())
         assertEquals("content://usb", repo.settings().exportFolderUri)
+    }
+
+    @Test fun `users and settings files are per day and older days are never touched`() = runTest {
+        success(service.export())
+        val day1Csv = target.files.getValue("nutzer-2026-12-08.csv").copyOf()
+        target.files["nutzer-2026-12-07.csv"] = "OLD".toByteArray()
+        target.files["einstellungen-2026-12-07.json"] = "OLD".toByteArray()
+        clock.set(Instant.parse("2026-12-09T10:00:00Z"))
+        repo.upsertUser(User("u2", "Ben", "h2", -1000, true, Instant.parse("2026-02-01T00:00:00Z")))
+        success(service.export())
+        assertEquals(day1Csv.toList(), target.files.getValue("nutzer-2026-12-08.csv").toList())
+        assertEquals("OLD", target.text("nutzer-2026-12-07.csv"))
+        assertEquals("OLD", target.text("einstellungen-2026-12-07.json"))
+        assertTrue(target.text("nutzer-2026-12-09.csv").contains("Ben"))
+        assertTrue(target.exists("einstellungen-2026-12-09.json"))
+    }
+
+    /** Target whose writes take virtual time and record start/end events. */
+    private class SlowTarget : coffee.tracker.core.export.ExportTarget {
+        val events = mutableListOf<String>()
+        override suspend fun exists(fileName: String) = false
+        override suspend fun write(fileName: String, bytes: ByteArray) {
+            events += "start:$fileName"
+            delay(100)
+            events += "end:$fileName"
+        }
+        override suspend fun read(fileName: String): ByteArray? = null
+        override suspend fun list(): List<String> = emptyList()
+    }
+
+    @Test fun `concurrent exports are serialized and both succeed`() = runTest {
+        val slow = SlowTarget()
+        val a = ExportService(repo, slow, clock, zone)
+        val b = ExportService(repo, slow, clock, zone)
+        val reports = listOf(async { a.export() }, async { b.export() }).awaitAll()
+        reports.forEach { success(it) }
+        val names = listOf("kaffee-2026-12-08.jsonl", "nutzer-2026-12-08.csv", "einstellungen-2026-12-08.json")
+        val run = names.flatMap { listOf("start:$it", "end:$it") }
+        assertEquals(run + run, slow.events)
     }
 }

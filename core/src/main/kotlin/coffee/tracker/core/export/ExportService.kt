@@ -6,6 +6,8 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface ExportReport {
@@ -15,10 +17,15 @@ sealed interface ExportReport {
 }
 
 /**
- * Writes daily logs, `nutzer.csv` and `einstellungen.json` to an [ExportTarget].
+ * Writes daily logs (`kaffee-YYYY-MM-DD.jsonl`), `nutzer-YYYY-MM-DD.csv` and
+ * `einstellungen-YYYY-MM-DD.json` to an [ExportTarget].
  *
  * A day's log is final once an export ran after that day ended, so only days on or after
- * the date of the last export are (re)written; earlier files are never touched.
+ * the date of the last export are (re)written. The users and settings files are written
+ * only for today's date (local [zone]); files of earlier days are never touched.
+ *
+ * All instances share one process-wide lock ([lock]): a manual and a scheduled export never
+ * run at the same time, the second one waits and then runs normally.
  */
 class ExportService(
     private val repo: LedgerRepository,
@@ -29,9 +36,9 @@ class ExportService(
     private val logFormat = TransactionLogFormat(zone)
     private val csvFormat = UsersCsvFormat(zone)
 
-    suspend fun export(): ExportReport {
+    suspend fun export(): ExportReport = lock.withLock {
         val now = clock.instant()
-        return try {
+        try {
             val written = doExport(now)
             val settings = repo.settings()
             repo.saveSettings(settings.copy(lastExportAt = now))
@@ -70,11 +77,18 @@ class ExportService(
         }
 
         val rows = users.map { UserBalance(it, repo.balance(it.id)) }
-        target.write(UsersCsvFormat.FILE_NAME, csvFormat.encode(rows, now))
-        written += UsersCsvFormat.FILE_NAME
-        target.write(SettingsJsonFormat.FILE_NAME, SettingsJsonFormat.encode(products, settings))
-        written += SettingsJsonFormat.FILE_NAME
+        val usersName = UsersCsvFormat.fileName(today)
+        target.write(usersName, csvFormat.encode(rows, now))
+        written += usersName
+        val settingsName = SettingsJsonFormat.fileName(today)
+        target.write(settingsName, SettingsJsonFormat.encode(products, settings))
+        written += settingsName
         return written
+    }
+
+    companion object {
+        /** Shared by every [ExportService] in the process (worker and UI run in the same process). */
+        private val lock = Mutex()
     }
 
     private fun startOfDay(date: LocalDate): Instant = date.atStartOfDay(zone).toInstant()

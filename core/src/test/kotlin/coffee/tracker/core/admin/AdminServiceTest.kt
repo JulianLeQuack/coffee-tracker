@@ -150,4 +150,45 @@ class AdminServiceTest {
         assertEquals(listOf(0L, 700L, 0L), list.map { it.balanceCents })
         assertEquals(setOf(z.id, a.id, m.id), list.map { it.user.id }.toSet())
     }
+
+    private val trivial = (0..9).map { it.toString().repeat(4) } +
+        (0..6).map { s -> (s..s + 3).joinToString("") } + (0..6).map { s -> (s + 3 downTo s).joinToString("") }
+
+    @Test fun `generated pin is four digits, not trivial and not taken`() = runTest {
+        listOf("4821", "1357", "2468").forEachIndexed { i, pin ->
+            val u = admin.createUser("U$i", pin).ok()
+            if (i == 2) admin.setActive(u.id, false).ok()
+        }
+        repeat(30) {
+            val pin = admin.generateFreeUserPin().ok()
+            assertTrue(PinAuthenticator.isUserPinFormat(pin), pin)
+            assertFalse(pin in trivial, "trivial: $pin")
+            assertFalse(auth.isUserPinTaken(pin), "taken: $pin")
+        }
+    }
+
+    @Test fun `trivial pins are never generated`() = runTest {
+        repeat(500) { assertFalse(admin.generateFreeUserPin().ok() in trivial) }
+        assertEquals(24, trivial.size.toLong())
+    }
+
+    @Test fun `generator falls back to scanning when random candidates are all taken`() = runTest {
+        admin.createUser("A", "4821").ok()
+        val stuck = object : java.util.Random() {
+            override fun nextInt(bound: Int): Int = 4821
+        }
+        val gen = AdminService(repo, hasher, auth, clock, SequenceIds("g"), stuck)
+        val pin = gen.generateFreeUserPin().ok()
+        assertFalse(pin == "4821")
+        assertTrue(PinAuthenticator.isUserPinFormat(pin))
+        assertFalse(pin in trivial)
+    }
+
+    @Test fun `manual pin of an inactive user is rejected on create and reset`() = runTest {
+        val a = admin.createUser("A", "4821").ok()
+        admin.setActive(a.id, false).ok()
+        assertEquals(AdminError.PIN_TAKEN, admin.createUser("B", "4821").err())
+        val b = admin.createUser("B", "5932").ok()
+        assertEquals(AdminError.PIN_TAKEN, admin.resetPin(b.id, "4821").err())
+    }
 }

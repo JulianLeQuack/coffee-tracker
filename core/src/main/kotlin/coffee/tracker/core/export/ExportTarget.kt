@@ -6,8 +6,12 @@ package coffee.tracker.core.export
  */
 interface ExportTarget {
     suspend fun exists(fileName: String): Boolean
-    /** Creates or overwrites [fileName] with [bytes]. Must not leave a half-written file behind on failure if avoidable. */
+    /**
+     * Creates or overwrites [fileName] with [bytes]. Implementations should write to a temporary
+     * file (`<fileName>.tmp`) and rename it, so no half-written file is left behind on failure.
+     */
     suspend fun write(fileName: String, bytes: ByteArray)
     suspend fun read(fileName: String): ByteArray?
+    /** Names of the files in the folder. Temporary `.tmp` files of unfinished writes are not listed. */
     suspend fun list(): List<String>
 }

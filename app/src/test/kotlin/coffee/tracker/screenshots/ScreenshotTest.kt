@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Renders every screen on a phone (portrait) and a tablet (landscape).
+ * Renders every screen on a phone (portrait and landscape) and a tablet (landscape and portrait).
  * `./gradlew :app:recordRoborazziDebug` writes the PNGs to app/build/outputs/roborazzi/;
  * CI uploads them as the artifact "screenshots" for review.
  * Application = plain Application so CoffeeApp does not schedule WorkManager in tests.
@@ -102,3 +102,14 @@ class PhoneScreenshotTest : ScreenshotTest("phone")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = Application::class, qualifiers = RobolectricDeviceQualifiers.MediumTablet)
 class TabletScreenshotTest : ScreenshotTest("tablet")
+
+/** Pixel 5 turned sideways (851x393dp): the PIN keypad keys must stay round. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w851dp-h393dp-normal-long-notround-land-xxhdpi")
+class PhoneLandscapeScreenshotTest : ScreenshotTest("phone_land")
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = Application::class, qualifiers = "w800dp-h1280dp-large-notlong-notround-port-xhdpi")
+class TabletPortraitScreenshotTest : ScreenshotTest("tablet_port")

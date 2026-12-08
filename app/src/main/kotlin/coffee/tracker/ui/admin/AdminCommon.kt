@@ -159,19 +159,31 @@ internal fun AdminTextField(
 
 /** Digits-only PIN field, masked unless the user chooses to reveal it. */
 @Composable
-internal fun PinField(value: String, onValueChange: (String) -> Unit, label: String, length: Int) {
+internal fun PinField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    length: Int,
+    onGenerate: (() -> Unit)? = null,
+) {
     var reveal by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        AdminTextField(
-            value = value,
-            onValueChange = { onValueChange(it.filter(Char::isDigit).take(length)) },
-            label = label,
-            keyboardType = KeyboardType.NumberPassword,
-            visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = { reveal = !reveal }, colors = adminTextButtonColors(), modifier = Modifier.height(56.dp)) {
-            Text(if (reveal) "Verbergen" else "Anzeigen")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AdminTextField(
+                value = value,
+                onValueChange = { onValueChange(it.filter(Char::isDigit).take(length)) },
+                label = label,
+                keyboardType = KeyboardType.NumberPassword,
+                visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { reveal = !reveal }, colors = adminTextButtonColors(), modifier = Modifier.height(56.dp)) {
+                Text(if (reveal) "Verbergen" else "Anzeigen")
+            }
+        }
+        if (onGenerate != null) {
+            // The generated PIN is shown in plain text so the admin can tell it to the user.
+            TonalButton("PIN generieren", { reveal = true; onGenerate() })
         }
     }
 }

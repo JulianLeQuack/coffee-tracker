@@ -1,5 +1,8 @@
 package coffee.tracker.ui.user
 
+import coffee.tracker.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +36,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.graphicsLayer
 import coffee.tracker.AppContainer
 import coffee.tracker.core.model.User
@@ -138,7 +140,15 @@ internal fun PinContent(
                             onClick = onAdminMode,
                             modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(size),
                             contentPadding = PaddingValues(0.dp),
-                        ) { Text("🔒", fontSize = if (compact) 22.sp else 28.sp) }
+                        ) {
+                            // Admin access: lock pictogram in the secondary brand colour.
+                            Icon(
+                                painter = painterResource(R.drawable.ic_admin_lock),
+                                contentDescription = "Admin-Zugang",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(if (compact) 32.dp else 44.dp),
+                            )
+                        }
                     }
                 }
             }

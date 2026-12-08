@@ -93,6 +93,9 @@ class PinViewModel(
         _state.update { it.copy(mode = mode, entered = 0, message = null, lockedSeconds = 0) }
         inactivityJob?.cancel()
         if (mode == PinMode.ADMIN) touch()
+        // A running lock of the new mode keeps counting down (it is never extended or restarted).
+        val until = if (mode == PinMode.ADMIN) authenticator.adminLockedUntil() else authenticator.userLockedUntil()
+        until?.let { locked(it) }
     }
 
     /** Restarts the admin-mode inactivity timer. */

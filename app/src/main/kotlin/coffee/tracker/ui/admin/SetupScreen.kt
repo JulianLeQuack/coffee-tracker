@@ -92,7 +92,7 @@ fun SetupScreen(container: AppContainer, onDone: () -> Unit) {
         AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
             val compact = layout.isCompact
             val landscape = maxWidth > maxHeight
-            val pad = if (compact) 12.dp else 24.dp
+            val pad = if (compact) 20.dp else 32.dp
 
             @Composable
             fun Header(modifier: Modifier = Modifier) {

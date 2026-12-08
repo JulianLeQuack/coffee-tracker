@@ -48,6 +48,9 @@ data class CoffeeUiState(
     val balance: Cents = 0,
     val limit: Cents = 0,
     val paypalUrl: String = "",
+    /** True while the booking history replaces the product grid (only during [CoffeePhase.Selecting]). */
+    val showHistory: Boolean = false,
+    val history: List<HistoryEntry> = emptyList(),
 )
 
 /** State holder for the coffee screen. Lives as long as the [scope] it is given. */
@@ -80,10 +83,15 @@ class CoffeeViewModel(
                 limit = user.minBalanceCents,
                 paypalUrl = url,
             )
-            inactivityJob = launch {
-                delay(UserTiming.INACTIVITY_MS)
-                finish()
-            }
+            restartInactivityTimer()
+        }
+    }
+
+    private fun restartInactivityTimer() {
+        inactivityJob?.cancel()
+        inactivityJob = scope.launch {
+            delay(UserTiming.INACTIVITY_MS)
+            finish()
         }
     }
 
@@ -94,7 +102,7 @@ class CoffeeViewModel(
         if (tapped || _state.value.phase !is CoffeePhase.Selecting) return
         tapped = true
         inactivityJob?.cancel()
-        _state.value = _state.value.copy(phase = CoffeePhase.Booking)
+        _state.value = _state.value.copy(phase = CoffeePhase.Booking, showHistory = false)
         scope.launch {
             when (val r = bookingService.bookCoffee(user.id, product.id)) {
                 is BookingResult.Booked -> {
@@ -140,6 +148,27 @@ class CoffeeViewModel(
     /** "Abbrechen" on the selection screen. */
     fun onCancel() {
         if (_state.value.phase is CoffeePhase.Selecting) finish()
+    }
+
+    /** "Verlauf": shows the user's own latest transactions instead of the product grid. */
+    fun onShowHistory() {
+        if (_state.value.phase !is CoffeePhase.Selecting) return
+        restartInactivityTimer()
+        scope.launch {
+            val names = repository.products().associate { it.id to it.name }
+            val entries = historyEntries(repository.transactionsForUser(user.id), names)
+            // The user may have tapped a product meanwhile; the history then stays hidden.
+            if (_state.value.phase is CoffeePhase.Selecting) {
+                _state.value = _state.value.copy(showHistory = true, history = entries)
+            }
+        }
+    }
+
+    /** "Zurück": back from the history to the product grid. */
+    fun onHideHistory() {
+        if (_state.value.phase !is CoffeePhase.Selecting) return
+        restartInactivityTimer()
+        _state.value = _state.value.copy(showHistory = false)
     }
 
     private fun notice(text: String) {

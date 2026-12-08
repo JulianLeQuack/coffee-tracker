@@ -23,7 +23,7 @@ sealed interface AdminLoginResult {
     data object InvalidFormat : AdminLoginResult
 }
 
-/** Checks user (4 digits) and admin (6 digits) PINs, with separate lockouts. */
+/** Checks user (4 digits) and admin (6 digits) PINs, with separate lockouts (5 failures lock for a fixed 30 s; the failing attempt that starts the lock already returns Locked). */
 class PinAuthenticator(
     private val repo: LedgerRepository,
     private val hasher: PinHasher,
@@ -41,8 +41,7 @@ class PinAuthenticator(
             userLimiter.recordSuccess()
             LoginResult.Success(user)
         } else {
-            userLimiter.recordFailure()
-            LoginResult.WrongPin
+            userLimiter.recordFailure()?.let { LoginResult.Locked(it) } ?: LoginResult.WrongPin
         }
     }
 
@@ -55,10 +54,15 @@ class PinAuthenticator(
             adminLimiter.recordSuccess()
             AdminLoginResult.Success
         } else {
-            adminLimiter.recordFailure()
-            AdminLoginResult.WrongPin
+            adminLimiter.recordFailure()?.let { AdminLoginResult.Locked(it) } ?: AdminLoginResult.WrongPin
         }
     }
+
+    /** End of the active user-PIN lock, or null. Lets the UI show the countdown again after a mode switch. */
+    fun userLockedUntil(): Instant? = userLimiter.lockedUntil()
+
+    /** End of the active admin-PIN lock, or null. */
+    fun adminLockedUntil(): Instant? = adminLimiter.lockedUntil()
 
     /** True if any user (active or not) other than [exceptUserId] already uses [pin]. */
     suspend fun isUserPinTaken(pin: String, exceptUserId: String? = null): Boolean =

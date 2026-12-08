@@ -81,6 +81,24 @@ class AdminServiceTest {
         assertEquals(AdminError.USER_NOT_FOUND, admin.setMinBalance("zzz", -1).err())
     }
 
+    @Test fun `setMinBalanceForAll updates all users and the default`() = runTest {
+        val a = admin.createUser("A", "1111").ok()
+        val b = admin.createUser("B", "2222").ok()
+        admin.setActive(b.id, false).ok()
+        assertEquals(2, admin.setMinBalanceForAll(-2500).ok())
+        assertEquals(-2500, repo.user(a.id)!!.minBalanceCents)
+        assertEquals(-2500, repo.user(b.id)!!.minBalanceCents)
+        assertEquals(-2500, repo.settings().defaultMinBalanceCents)
+        assertEquals(-2500, admin.createUser("C", "3333").ok().minBalanceCents)
+    }
+
+    @Test fun `setMinBalanceForAll rejects positive values`() = runTest {
+        val a = admin.createUser("A", "1111").ok()
+        assertEquals(AdminError.INVALID_MIN_BALANCE, admin.setMinBalanceForAll(1).err())
+        assertEquals(-1000, repo.user(a.id)!!.minBalanceCents)
+        assertEquals(0, admin.setMinBalanceForAll(0).ok().let { repo.user(a.id)!!.minBalanceCents })
+    }
+
     @Test fun `products create update and validate`() = runTest {
         val p1 = admin.upsertProduct(null, " Kaffee ", 50).ok()
         val p2 = admin.upsertProduct(null, "Tee", 40).ok()

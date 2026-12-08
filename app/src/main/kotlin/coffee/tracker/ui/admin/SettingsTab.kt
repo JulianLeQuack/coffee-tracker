@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coffee.tracker.AppContainer
 import coffee.tracker.core.admin.AdminResult
+import coffee.tracker.ui.user.formatEuro
 import coffee.tracker.work.ExportScheduler
 import java.time.LocalTime
 import kotlinx.coroutines.launch
@@ -75,7 +76,7 @@ internal fun SettingsTab(container: AppContainer) {
         }
         HorizontalDivider()
 
-        Section("Standard-Minusgrenze (für neue Nutzer)")
+        Section("Minusgrenze (Standard für neue Nutzer)")
         AdminTextField(minText, { minText = it; minMsg = null }, "Minusgrenze in € (0 oder negativ, z. B. -10)")
         val minCents = parseEuroToCents(minText)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -87,8 +88,19 @@ internal fun SettingsTab(container: AppContainer) {
                     }
                 }
             }, enabled = minCents != null && minCents <= 0)
-            minMsg?.let { Text(it, modifier = Modifier.weight(1f)) }
         }
+        // Own line: the label is long and must not be clipped on phones.
+        Row {
+            TonalButton("Für alle Nutzer übernehmen", {
+                if (minCents != null) scope.launch {
+                    minMsg = when (val r = admin.setMinBalanceForAll(minCents)) {
+                        is AdminResult.Ok -> "Minusgrenze für ${r.value} Nutzer auf ${formatEuro(minCents)} gesetzt"
+                        is AdminResult.Error -> r.error.message()
+                    }
+                }
+            }, enabled = minCents != null && minCents <= 0)
+        }
+        minMsg?.let { Text(it) }
         HorizontalDivider()
 
         Section("Admin-PIN ändern")

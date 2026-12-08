@@ -46,11 +46,30 @@ class PinAuthenticatorTest {
     }
 
     @Test fun `locks after five failures and unlocks after 30 seconds`() = runTest {
-        repeat(5) { assertEquals(LoginResult.WrongPin, auth.loginUser("9999")) }
+        repeat(4) { assertEquals(LoginResult.WrongPin, auth.loginUser("9999")) }
+        val fifth = assertIs<LoginResult.Locked>(auth.loginUser("9999"))
+        assertEquals(clock.instant().plusSeconds(30), fifth.until)
         val locked = assertIs<LoginResult.Locked>(auth.loginUser("1111"))
-        assertEquals(clock.instant().plusSeconds(30), locked.until)
+        assertEquals(fifth.until, locked.until)
         clock.advance(Duration.ofSeconds(31))
         assertIs<LoginResult.Success>(auth.loginUser("1111"))
+    }
+
+    @Test fun `attempts during lock do not extend it`() = runTest {
+        repeat(5) { auth.loginUser("9999") }
+        val first = assertIs<LoginResult.Locked>(auth.loginUser("9999"))
+        clock.advance(Duration.ofSeconds(20))
+        val again = assertIs<LoginResult.Locked>(auth.loginUser("9999"))
+        assertEquals(first.until, again.until)
+    }
+
+    @Test fun `lock end is readable for the countdown and cleared after expiry`() = runTest {
+        repeat(4) { auth.loginUser("9999") }
+        val fifth = assertIs<LoginResult.Locked>(auth.loginUser("9999"))
+        assertEquals(fifth.until, auth.userLockedUntil())
+        assertEquals(null, auth.adminLockedUntil())
+        clock.advance(Duration.ofSeconds(31))
+        assertEquals(null, auth.userLockedUntil())
     }
 
     @Test fun `success resets the failure counter`() = runTest {
@@ -66,11 +85,13 @@ class PinAuthenticatorTest {
         assertEquals(AdminLoginResult.Success, auth.loginAdmin("123456"))
     }
 
-    @Test fun `admin locks for five minutes independent of user limiter`() = runTest {
-        repeat(5) { auth.loginAdmin("000000") }
+    @Test fun `admin locks for 30 seconds independent of user limiter`() = runTest {
+        repeat(4) { assertEquals(AdminLoginResult.WrongPin, auth.loginAdmin("000000")) }
+        val fifth = assertIs<AdminLoginResult.Locked>(auth.loginAdmin("000000"))
+        assertEquals(clock.instant().plusSeconds(30), fifth.until)
         assertIs<AdminLoginResult.Locked>(auth.loginAdmin("123456"))
         assertIs<LoginResult.Success>(auth.loginUser("1111"))
-        clock.advance(Duration.ofSeconds(299))
+        clock.advance(Duration.ofSeconds(29))
         assertIs<AdminLoginResult.Locked>(auth.loginAdmin("123456"))
         clock.advance(Duration.ofSeconds(1))
         assertEquals(AdminLoginResult.Success, auth.loginAdmin("123456"))

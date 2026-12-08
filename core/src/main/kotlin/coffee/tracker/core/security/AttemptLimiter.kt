@@ -5,8 +5,9 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Locks for [lockDuration] after [maxFailures] consecutive failures. The failure counter restarts
- * when a lock begins, and a success clears everything.
+ * Locks for a fixed [lockDuration] after [maxFailures] consecutive failures. The lock never grows:
+ * attempts during a lock are ignored and do not extend it, and once it expires the failure counter
+ * starts from 0 again. A success clears everything.
  */
 class AttemptLimiter(
     private val maxFailures: Int,
@@ -16,15 +17,19 @@ class AttemptLimiter(
     private var failures = 0
     private var lockEnd: Instant? = null
 
-    /** Registers a failed attempt; ignored while already locked. */
+    /**
+     * Registers a failed attempt; ignored while already locked.
+     * Returns the end of the new lock if this failure started one, otherwise null.
+     */
     @Synchronized
-    fun recordFailure() {
-        if (isLocked()) return
+    fun recordFailure(): Instant? {
+        if (isLocked()) return null
         failures++
-        if (failures >= maxFailures) {
-            failures = 0
-            lockEnd = clock.instant().plus(lockDuration)
-        }
+        if (failures < maxFailures) return null
+        failures = 0
+        val end = clock.instant().plus(lockDuration)
+        lockEnd = end
+        return end
     }
 
     /** Resets failures and any lock. */
@@ -46,7 +51,7 @@ class AttemptLimiter(
         /** 5 failures, 30 s lock. */
         fun forUser(clock: Clock) = AttemptLimiter(5, Duration.ofSeconds(30), clock)
 
-        /** 5 failures, 5 min lock. */
-        fun forAdmin(clock: Clock) = AttemptLimiter(5, Duration.ofMinutes(5), clock)
+        /** 5 failures, 30 s lock. */
+        fun forAdmin(clock: Clock) = AttemptLimiter(5, Duration.ofSeconds(30), clock)
     }
 }

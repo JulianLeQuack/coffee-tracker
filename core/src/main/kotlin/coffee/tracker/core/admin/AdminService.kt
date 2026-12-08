@@ -71,6 +71,18 @@ class AdminService(
         if (cents > 0) fail(AdminError.INVALID_MIN_BALANCE) else updateSettings { it.copy(defaultMinBalanceCents = cents) }
 
     /**
+     * Sets the credit limit of every user (active and inactive) and the default for new users to
+     * [cents] (zero or negative). Returns the number of users updated.
+     */
+    suspend fun setMinBalanceForAll(cents: Cents): AdminResult<Int> =
+        if (cents > 0) fail(AdminError.INVALID_MIN_BALANCE) else repo.atomically {
+            repo.saveSettings(repo.settings().copy(defaultMinBalanceCents = cents))
+            val users = repo.users()
+            users.forEach { repo.upsertUser(it.copy(minBalanceCents = cents)) }
+            AdminResult.Ok(users.size)
+        }
+
+    /**
      * Creates ([id] == null) or updates a product. New products are appended after the last
      * sort order unless [sortOrder] is given; on update a null [sortOrder] keeps the old one.
      */

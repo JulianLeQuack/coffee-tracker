@@ -3,12 +3,13 @@ package coffee.tracker.ui.admin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,9 +21,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coffee.tracker.AppContainer
 import coffee.tracker.core.admin.AdminResult
+import coffee.tracker.ui.common.AdaptiveLayout
+import coffee.tracker.ui.common.PinDotRow
+import coffee.tracker.ui.common.PinKeypad
+import coffee.tracker.ui.common.isCompact
 import kotlinx.coroutines.launch
 
 private const val ADMIN_PIN_LENGTH = 6
@@ -82,57 +88,72 @@ fun SetupScreen(container: AppContainer, onDone: () -> Unit) {
         }
     }
 
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text("Einrichtung", style = MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (confirming) "Admin-PIN wiederholen" else "Neue 6-stellige Admin-PIN festlegen",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(Modifier.height(24.dp))
-            PinDots(current.length, ADMIN_PIN_LENGTH)
-            Spacer(Modifier.height(12.dp))
-            Text(error ?: " ", color = MaterialTheme.colorScheme.error)
-            Spacer(Modifier.height(12.dp))
-            Keypad(
-                enabled = !saving,
-                onDigit = { d ->
-                    if (current.length < ADMIN_PIN_LENGTH) {
-                        current += d
-                        if (current.length == ADMIN_PIN_LENGTH) submit(current)
-                    }
-                },
-                onBackspace = { current = current.dropLast(1) },
-            )
-        }
-    }
-}
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
+            val compact = layout.isCompact
+            val landscape = maxWidth > maxHeight
+            val pad = if (compact) 12.dp else 24.dp
 
-@Composable
-private fun Keypad(enabled: Boolean, onDigit: (Char) -> Unit, onBackspace: () -> Unit) {
-    val rows = listOf("123", "456", "789")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { KeyButton(it.toString(), enabled) { onDigit(it) } }
+            @Composable
+            fun Header(modifier: Modifier = Modifier) {
+                Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "Einrichtung",
+                        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (confirming) "Admin-PIN wiederholen" else "Neue 6-stellige Admin-PIN festlegen",
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
+                    PinDotRow(
+                        total = ADMIN_PIN_LENGTH,
+                        filled = current.length,
+                        dotSize = if (compact) 18.dp else 28.dp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        error ?: " ",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        modifier = Modifier.heightIn(min = 40.dp),
+                    )
+                }
+            }
+
+            val keypad: @Composable (Modifier) -> Unit = { m ->
+                PinKeypad(
+                    enabled = !saving,
+                    onDigit = { d ->
+                        if (current.length < ADMIN_PIN_LENGTH) {
+                            current += d
+                            if (current.length == ADMIN_PIN_LENGTH) submit(current)
+                        }
+                    },
+                    onDelete = { current = current.dropLast(1) },
+                    modifier = m,
+                )
+            }
+
+            if (landscape) {
+                Row(
+                    Modifier.fillMaxSize().padding(pad),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Header(Modifier.weight(1f))
+                    keypad(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(pad), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Header()
+                    keypad(Modifier.weight(1f).fillMaxWidth())
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spacer(Modifier.size(width = 88.dp, height = 72.dp))
-            KeyButton("0", enabled) { onDigit('0') }
-            KeyButton("⌫", enabled, onBackspace)
-        }
-    }
-}
-
-@Composable
-private fun KeyButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.size(width = 88.dp, height = 72.dp)) {
-        Text(label, style = MaterialTheme.typography.headlineSmall)
     }
 }

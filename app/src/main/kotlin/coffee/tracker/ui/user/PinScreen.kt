@@ -2,22 +2,18 @@ package coffee.tracker.ui.user
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -29,10 +25,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +37,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.graphicsLayer
 import coffee.tracker.AppContainer
 import coffee.tracker.core.model.User
+import coffee.tracker.ui.common.AdaptiveLayout
+import coffee.tracker.ui.common.LayoutClass
+import coffee.tracker.ui.common.PinDotRow
+import coffee.tracker.ui.common.PinKeypad
+import coffee.tracker.ui.common.isCompact
+import coffee.tracker.ui.common.kioskOutlinedButtonColors
+import coffee.tracker.ui.common.kioskTextButtonColors
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
 
 @Composable
 fun PinScreen(container: AppContainer, onUser: (User) -> Unit, onAdmin: () -> Unit) {
@@ -87,76 +95,141 @@ internal fun PinContent(
             }
         }
     }
+    var showQr by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Row(modifier = Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            // Left: PIN entry
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (admin) {
-                        OutlinedButton(onClick = onUserMode, modifier = Modifier.height(56.dp)) { Text("Abbrechen") }
-                    } else {
-                        Spacer(Modifier.width(1.dp))
+        AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
+            val compact = layout.isCompact
+            val pad = if (compact) 12.dp else 24.dp
+            val landscape = maxWidth > maxHeight
+            val title = if (admin) "Admin-PIN" else "PIN eingeben"
+            val titleStyle = when (layout) {
+                LayoutClass.COMPACT -> MaterialTheme.typography.headlineSmall
+                LayoutClass.MEDIUM -> MaterialTheme.typography.headlineMedium
+                LayoutClass.EXPANDED -> MaterialTheme.typography.headlineLarge
+            }
+            val dotSize = if (compact) 18.dp else 28.dp
+
+            @Composable
+            fun Header(modifier: Modifier = Modifier) {
+                Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(title, style = titleStyle)
+                    Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
+                    PinDotRow(
+                        total = state.mode.length,
+                        filled = state.entered,
+                        error = state.message != null,
+                        dotSize = dotSize,
+                        modifier = Modifier.graphicsLayer { translationX = shakeOffset.value },
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(if (compact) 36.dp else 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        state.message?.let { msg ->
+                            val text = if (state.locked) "$msg (${state.lockedSeconds} s)" else msg
+                            Text(
+                                text,
+                                color = MaterialTheme.colorScheme.error,
+                                style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = if (admin) "Admin-PIN" else "PIN eingeben",
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                Spacer(Modifier.height(16.dp))
-                PinDots(
-                    total = state.mode.length,
-                    filled = state.entered,
-                    error = state.message != null,
-                    modifier = Modifier.graphicsLayer { translationX = shakeOffset.value },
-                )
-                Box(modifier = Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-                    state.message?.let { msg ->
-                        val text = if (state.locked) "$msg (${state.lockedSeconds} s)" else msg
-                        Text(
-                            text,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-                Keypad(enabled = !state.locked, onDigit = onDigit, onDelete = onDelete)
             }
 
-            // Right: top-up QR
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                if (!admin) {
-                    TextButton(
-                        onClick = onAdminMode,
-                        modifier = Modifier.align(Alignment.TopEnd).size(64.dp),
-                    ) { Text("🔒", fontSize = 28.sp) }
-                }
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+            @Composable
+            fun LockButton(modifier: Modifier = Modifier) {
+                val size = if (compact) 48.dp else 64.dp
+                TextButton(
+                    onClick = onAdminMode,
+                    modifier = modifier.size(size),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) { Text("🔒", fontSize = if (compact) 22.sp else 28.sp) }
+            }
+
+            @Composable
+            fun CancelButton(modifier: Modifier = Modifier) {
+                OutlinedButton(
+                    onClick = onUserMode,
+                    colors = kioskOutlinedButtonColors(),
+                    modifier = modifier.height(if (compact) 44.dp else 56.dp),
+                ) { Text("Abbrechen") }
+            }
+
+            if (landscape) {
+                // Keypad left, QR right (phones in landscape get the compact variants).
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(pad),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 32.dp),
                 ) {
-                    if (state.paypalUrl.isBlank()) {
-                        Text(
-                            "PayPal-Link im Admin-Modus hinterlegen",
-                            style = MaterialTheme.typography.titleLarge,
-                            textAlign = TextAlign.Center,
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Header()
+                        PinKeypad(
+                            enabled = !state.locked,
+                            onDigit = onDigit,
+                            onDelete = onDelete,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
+                    }
+                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        val captionReserve = if (compact) 56.dp else 100.dp
+                        val qrSize = min(maxWidth * 0.8f, maxHeight - captionReserve).coerceAtLeast(0.dp)
+                        QrPane(
+                            paypalUrl = state.paypalUrl,
+                            qrSize = qrSize,
+                            compact = compact,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                        if (admin) {
+                            CancelButton(Modifier.align(Alignment.TopEnd))
+                        } else {
+                            LockButton(Modifier.align(Alignment.TopEnd))
+                        }
+                    }
+                }
+            } else {
+                // Portrait: title + dots, keypad, small QR below (or a toggle when it is too short).
+                val qrSize = (maxHeight - 540.dp).coerceAtMost(if (compact) 160.dp else 300.dp)
+                val qrFits = qrSize >= 96.dp
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(pad),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().height(if (compact) 48.dp else 64.dp)) {
+                        if (admin) CancelButton(Modifier.align(Alignment.CenterStart))
+                        else LockButton(Modifier.align(Alignment.CenterEnd))
+                    }
+                    Header()
+                    if (showQr && !qrFits) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            BoxWithConstraints {
+                                QrPane(
+                                    paypalUrl = state.paypalUrl,
+                                    qrSize = min(maxWidth, 260.dp).coerceAtMost(maxHeight - 56.dp).coerceAtLeast(0.dp),
+                                    compact = true,
+                                )
+                            }
+                        }
+                        TextButton(onClick = { showQr = false }, colors = kioskTextButtonColors()) { Text("Zurück zur PIN") }
                     } else {
-                        QrCodeImage(
-                            content = state.paypalUrl,
-                            modifier = Modifier.fillMaxWidth(0.8f).aspectRatio(1f),
+                        PinKeypad(
+                            enabled = !state.locked,
+                            onDigit = onDigit,
+                            onDelete = onDelete,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
-                        Text(
-                            "Guthaben aufladen: QR-Code scannen, Verwendungszweck: dein Name",
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
+                        if (qrFits) {
+                            Spacer(Modifier.height(8.dp))
+                            QrPane(paypalUrl = state.paypalUrl, qrSize = qrSize, compact = true)
+                        } else {
+                            TextButton(onClick = { showQr = true }, colors = kioskTextButtonColors()) { Text("QR-Code anzeigen") }
+                        }
                     }
                 }
             }
@@ -164,37 +237,27 @@ internal fun PinContent(
     }
 }
 
+/** PayPal top-up QR with caption (or the hint that no link is configured). */
 @Composable
-internal fun PinDots(total: Int, filled: Int, error: Boolean, modifier: Modifier = Modifier) {
-    val on = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val off = MaterialTheme.colorScheme.outlineVariant
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-        repeat(total) { i ->
-            Box(Modifier.size(28.dp).clip(CircleShape).background(if (i < filled) on else off))
+private fun QrPane(paypalUrl: String, qrSize: Dp, compact: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 16.dp),
+    ) {
+        if (paypalUrl.isBlank()) {
+            Text(
+                "PayPal-Link im Admin-Modus hinterlegen",
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+        } else {
+            QrCodeImage(content = paypalUrl, modifier = Modifier.size(qrSize))
+            Text(
+                "Guthaben aufladen: QR-Code scannen, Verwendungszweck: dein Name",
+                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
         }
-    }
-}
-
-@Composable
-internal fun Keypad(enabled: Boolean, onDigit: (Char) -> Unit, onDelete: () -> Unit) {
-    val rows = listOf("123", "456", "789")
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { c -> KeyButton(c.toString(), enabled) { onDigit(c) } }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Spacer(Modifier.size(88.dp))
-            KeyButton("0", enabled) { onDigit('0') }
-            KeyButton("⌫", enabled, onClick = onDelete)
-        }
-    }
-}
-
-@Composable
-private fun KeyButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.size(88.dp)) {
-        Text(label, fontSize = 32.sp)
     }
 }

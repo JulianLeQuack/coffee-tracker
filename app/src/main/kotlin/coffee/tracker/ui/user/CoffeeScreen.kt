@@ -1,20 +1,19 @@
 package coffee.tracker.ui.user
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,9 +29,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import coffee.tracker.AppContainer
+import coffee.tracker.core.model.Product
 import coffee.tracker.core.model.User
+import coffee.tracker.ui.common.AdaptiveLayout
+import coffee.tracker.ui.common.LayoutClass
+import coffee.tracker.ui.common.isCompact
+import coffee.tracker.ui.common.kioskOutlinedButtonColors
 
 @Composable
 fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
@@ -48,97 +56,186 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Hallo ${user.name}", style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        "Guthaben: ${formatEuro(state.balance)}",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = if (state.balance < 0) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text("Minusgrenze: ${formatEuro(state.limit)}", style = MaterialTheme.typography.titleMedium)
+        AdaptiveLayout(Modifier.fillMaxSize()) { layout ->
+            val compact = layout.isCompact
+            val typo = MaterialTheme.typography
+            val pad = if (compact) 12.dp else 24.dp
+            val gap = if (compact) 8.dp else 16.dp
+            Column(modifier = Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Hallo ${user.name}",
+                            style = when (layout) {
+                                LayoutClass.COMPACT -> typo.headlineSmall
+                                LayoutClass.MEDIUM -> typo.headlineMedium
+                                LayoutClass.EXPANDED -> typo.headlineLarge
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "Guthaben: ${formatEuro(state.balance)}",
+                            style = if (compact) typo.titleLarge else typo.headlineMedium,
+                            color = if (state.balance < 0) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            "Minusgrenze: ${formatEuro(state.limit)}",
+                            style = if (compact) typo.bodyMedium else typo.titleMedium,
+                        )
+                    }
+                    if (state.phase is CoffeePhase.Selecting) {
+                        OutlinedButton(
+                            onClick = vm::onCancel,
+                            colors = kioskOutlinedButtonColors(),
+                            modifier = Modifier.height(if (compact) 48.dp else 64.dp),
+                        ) { Text("Abbrechen") }
+                    }
                 }
-                if (state.phase is CoffeePhase.Selecting) {
-                    OutlinedButton(onClick = vm::onCancel, modifier = Modifier.height(64.dp)) { Text("Abbrechen") }
+
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    when (val phase = state.phase) {
+                        CoffeePhase.Loading, CoffeePhase.Booking -> Unit
+                        is CoffeePhase.Selecting ->
+                            if (phase.allDisabled) LimitReached(state.paypalUrl, compact)
+                            else ProductGrid(phase.tiles, columns = if (maxWidth >= 700.dp) 3 else 2, compact, gap, vm::onProductTap)
+                        is CoffeePhase.Booked -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp),
+                        ) {
+                            // Booking confirmation accent: filled secondary card.
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(
+                                    "${phase.productName} gebucht, neues Guthaben ${formatEuro(phase.newBalance)}",
+                                    style = if (compact) typo.titleLarge else typo.headlineMedium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(if (compact) 16.dp else 24.dp),
+                                )
+                            }
+                            Button(
+                                onClick = vm::onUndo,
+                                modifier = Modifier.height(if (compact) 64.dp else 96.dp),
+                            ) {
+                                Text(
+                                    "Rückgängig (${phase.secondsLeft})",
+                                    style = if (compact) typo.titleLarge else typo.headlineSmall,
+                                )
+                            }
+                        }
+                        CoffeePhase.Undone -> Text(
+                            "Storniert",
+                            style = if (compact) typo.headlineMedium else typo.headlineLarge,
+                        )
+                        is CoffeePhase.Notice -> Text(
+                            phase.text,
+                            style = if (compact) typo.titleLarge else typo.headlineMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
+        }
+    }
+}
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                when (val phase = state.phase) {
-                    CoffeePhase.Loading, CoffeePhase.Booking -> Unit
-                    is CoffeePhase.Selecting ->
-                        if (phase.allDisabled) LimitReached(state.paypalUrl) else ProductGrid(phase.tiles, vm::onProductTap)
-                    is CoffeePhase.Booked -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
+/**
+ * All tiles fill the available area exactly: 3 columns on wide screens, 2 on phones in portrait,
+ * tile height derived from the space (no scrolling).
+ */
+@Composable
+private fun ProductGrid(
+    tiles: List<ProductTile>,
+    columns: Int,
+    compact: Boolean,
+    gap: androidx.compose.ui.unit.Dp,
+    onTap: (Product) -> Unit,
+) {
+    val typo = MaterialTheme.typography
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        tiles.chunked(columns).forEach { rowTiles ->
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                rowTiles.forEach { tile ->
+                    Button(
+                        onClick = { onTap(tile.product) },
+                        enabled = tile.enabled,
+                        shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                        Text(
-                            "${phase.productName} gebucht, neues Guthaben ${formatEuro(phase.newBalance)}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                        Button(onClick = vm::onUndo, modifier = Modifier.heightIn(min = 96.dp)) {
-                            Text("Rückgängig (${phase.secondsLeft})", style = MaterialTheme.typography.headlineSmall)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                tile.product.name,
+                                style = if (compact) typo.titleLarge else typo.headlineMedium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                            )
+                            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                            Text(
+                                formatEuro(tile.product.priceCents),
+                                style = if (compact) typo.titleMedium else typo.titleLarge,
+                            )
                         }
                     }
-                    CoffeePhase.Undone -> Text("Storniert", style = MaterialTheme.typography.headlineLarge)
-                    is CoffeePhase.Notice -> Text(
-                        phase.text,
-                        style = MaterialTheme.typography.headlineMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.error,
-                    )
                 }
+                repeat(columns - rowTiles.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
 @Composable
-private fun ProductGrid(tiles: List<ProductTile>, onTap: (coffee.tracker.core.model.Product) -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(tiles, key = { it.product.id }) { tile ->
-            Button(
-                onClick = { onTap(tile.product) },
-                enabled = tile.enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+private fun LimitReached(paypalUrl: String, compact: Boolean) {
+    val typo = MaterialTheme.typography
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wide = maxWidth > maxHeight
+        val message: @Composable (Modifier) -> Unit = { m ->
+            Text(
+                "Minusgrenze erreicht, bitte aufladen",
+                style = if (compact) typo.headlineSmall else typo.headlineLarge,
+                color = MaterialTheme.colorScheme.error,
+                modifier = m,
+                textAlign = TextAlign.Center,
+            )
+        }
+        val noLink: @Composable () -> Unit = {
+            Text(
+                "PayPal-Link im Admin-Modus hinterlegen",
+                style = if (compact) typo.titleMedium else typo.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (wide) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tile.product.name, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(8.dp))
-                    Text(formatEuro(tile.product.priceCents), style = MaterialTheme.typography.titleLarge)
+                message(Modifier.weight(1f))
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    if (paypalUrl.isBlank()) noLink()
+                    else QrCodeImage(paypalUrl, Modifier.size(min(maxWidth, maxHeight)))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun LimitReached(paypalUrl: String) {
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(32.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Minusgrenze erreicht, bitte aufladen",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-        )
-        Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            if (paypalUrl.isBlank()) {
-                Text("PayPal-Link im Admin-Modus hinterlegen", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-            } else {
-                QrCodeImage(paypalUrl, Modifier.fillMaxHeight().aspectRatio(1f))
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                message(Modifier.fillMaxWidth())
+                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (paypalUrl.isBlank()) noLink()
+                    else QrCodeImage(paypalUrl, Modifier.size(min(maxWidth, maxHeight).coerceAtMost(360.dp).coerceAtLeast(0.dp)))
+                }
             }
         }
     }

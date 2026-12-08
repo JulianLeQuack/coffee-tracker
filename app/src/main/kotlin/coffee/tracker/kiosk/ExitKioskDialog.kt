@@ -3,13 +3,13 @@ package coffee.tracker.kiosk
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,10 +21,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coffee.tracker.AppContainer
 import coffee.tracker.core.auth.AdminLoginResult
+import coffee.tracker.ui.common.PinDotRow
+import coffee.tracker.ui.common.PinKeypad
+import coffee.tracker.ui.common.kioskTextButtonColors
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -62,41 +70,79 @@ fun ExitKioskDialog(container: AppContainer, onExit: () -> Unit, onDismiss: () -
         if (pin.length == 6) submit(pin)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
-            Column(
-                Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Kiosk-Modus verlassen", style = MaterialTheme.typography.titleLarge)
-                Text("Admin-PIN (6 Stellen) eingeben")
-                Text(
-                    "●".repeat(pin.length) + "○".repeat(6 - pin.length),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Text(error ?: " ", color = MaterialTheme.colorScheme.error)
-                listOf("123", "456", "789").forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { c -> KeyButton(c.toString()) { digit(c) } }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Spacer(Modifier.size(width = 72.dp, height = 56.dp))
-                    KeyButton("0") { digit('0') }
-                    OutlinedButton(
-                        onClick = { if (!busy) { pin = pin.dropLast(1); error = null } },
-                        modifier = Modifier.size(width = 72.dp, height = 56.dp),
-                    ) { Text("⌫") }
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(onClick = onDismiss) { Text("Abbrechen") }
-            }
+    val config = LocalConfiguration.current
+    val screenW = config.screenWidthDp.dp
+    val screenH = config.screenHeightDp.dp
+    // Short windows (phones in landscape): header on the left, keypad on the right.
+    val sideBySide = screenH < 480.dp && screenW > screenH
+    val dialogW = if (sideBySide) min(screenW * 0.92f, 640.dp) else min(screenW * 0.92f, 420.dp)
+    val padding = if (sideBySide) 16.dp else 24.dp
+    val maxKeypadH = (screenH - 32.dp - padding * 2)
+
+    val header: @Composable (Modifier) -> Unit = { m ->
+        Column(
+            modifier = m,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (sideBySide) 6.dp else 10.dp),
+        ) {
+            Text("Kiosk-Modus verlassen", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text("Admin-PIN (6 Stellen) eingeben", style = MaterialTheme.typography.bodyMedium)
+            PinDotRow(total = 6, filled = pin.length, dotSize = 20.dp)
+            Text(
+                error ?: " ",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.heightIn(min = 40.dp),
+            )
         }
     }
-}
+    val keypad: @Composable (Modifier) -> Unit = { m ->
+        PinKeypad(
+            enabled = !busy,
+            onDigit = ::digit,
+            onDelete = { if (!busy) { pin = pin.dropLast(1); error = null } },
+            modifier = m,
+        )
+    }
 
-@Composable
-private fun KeyButton(label: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.size(width = 72.dp, height = 56.dp)) { Text(label) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            tonalElevation = 6.dp,
+            modifier = Modifier.width(dialogW),
+        ) {
+            if (sideBySide) {
+                Row(
+                    Modifier.padding(padding),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        header(Modifier.fillMaxWidth())
+                        TextButton(onClick = onDismiss, colors = kioskTextButtonColors()) { Text("Abbrechen") }
+                    }
+                    keypad(Modifier.weight(1f).height(maxKeypadH.coerceIn(200.dp, 420.dp)))
+                }
+            } else {
+                // Header ~170dp + cancel ~48dp are reserved; the keypad gets the rest (max 4 rows of 96dp).
+                val keypadH = (screenH - 32.dp - padding * 2 - 230.dp).coerceIn(200.dp, 430.dp)
+                Column(
+                    Modifier.padding(padding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    header(Modifier.fillMaxWidth())
+                    keypad(Modifier.fillMaxWidth().height(keypadH))
+                    TextButton(onClick = onDismiss, colors = kioskTextButtonColors()) { Text("Abbrechen") }
+                }
+            }
+        }
+        }
+    }
 }

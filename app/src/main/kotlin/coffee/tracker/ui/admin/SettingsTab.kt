@@ -1,12 +1,8 @@
 package coffee.tracker.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -59,10 +55,7 @@ internal fun SettingsTab(container: AppContainer) {
     }
     if (!loaded) return
 
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).widthIn(max = 700.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    AdminPage {
         Text("Einstellungen", style = MaterialTheme.typography.headlineMedium)
 
         Section("PayPal.me-Link")
@@ -78,7 +71,7 @@ internal fun SettingsTab(container: AppContainer) {
                     }
                 }
             }, enabled = paypalValid)
-            paypalMsg?.let { Text(it) }
+            paypalMsg?.let { Text(it, modifier = Modifier.weight(1f)) }
         }
         HorizontalDivider()
 
@@ -94,7 +87,7 @@ internal fun SettingsTab(container: AppContainer) {
                     }
                 }
             }, enabled = minCents != null && minCents <= 0)
-            minMsg?.let { Text(it) }
+            minMsg?.let { Text(it, modifier = Modifier.weight(1f)) }
         }
         HorizontalDivider()
 
@@ -111,7 +104,7 @@ internal fun SettingsTab(container: AppContainer) {
                     }
                 }
             }, enabled = pin1.length == 6 && pin1 == pin2)
-            pinMsg?.let { Text(it) }
+            pinMsg?.let { Text(it, modifier = Modifier.weight(1f)) }
         }
         HorizontalDivider()
 
@@ -119,7 +112,7 @@ internal fun SettingsTab(container: AppContainer) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("%02d:%02d Uhr".format(exportTime.hour, exportTime.minute), style = MaterialTheme.typography.titleLarge)
             TonalButton("Ändern", { showTimePicker = true })
-            timeMsg?.let { Text(it) }
+            timeMsg?.let { Text(it, modifier = Modifier.weight(1f)) }
         }
     }
 

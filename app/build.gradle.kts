@@ -19,14 +19,32 @@ android {
         applicationId = "coffee.tracker"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // The release workflow passes -PversionCode / -PversionName; local builds use the defaults.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Release signing: the keystore comes from environment variables (GitHub secrets in the
+    // release workflow), never from the repository. Without them the release APK stays unsigned.
+    val keystoreFile = System.getenv("KIOSK_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystoreFile != null) {
+            create("release") {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KIOSK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KIOSK_KEY_ALIAS")
+                keyPassword = System.getenv("KIOSK_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystoreFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

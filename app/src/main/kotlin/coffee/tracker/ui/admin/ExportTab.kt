@@ -4,10 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import coffee.tracker.kiosk.LocalKiosk
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,7 +17,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import coffee.tracker.AppContainer
 import coffee.tracker.core.export.ExportReport
 import coffee.tracker.core.model.Settings
@@ -68,7 +63,7 @@ internal fun ExportTab(container: AppContainer) {
     val folderUri = s.exportFolderUri
     val permissionOk = folderUri != null && runCatching { ExportFolderPermission.hasPermission(context, Uri.parse(folderUri)) }.getOrDefault(false)
 
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    AdminPage {
         Text("Export", style = MaterialTheme.typography.headlineMedium)
 
         Text("USB-Ordner", style = MaterialTheme.typography.titleLarge)
@@ -119,7 +114,7 @@ internal fun ExportTab(container: AppContainer) {
         BigButton("Wiederherstellen", { confirmRestore = true }, enabled = folderUri != null && !busy)
 
         result?.let {
-            Text(it, color = if (resultIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            Text(it, color = if (resultIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary)
         }
     }
 

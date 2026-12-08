@@ -2,12 +2,13 @@ package coffee.tracker.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coffee.tracker.AppContainer
 import coffee.tracker.core.admin.UserBalance
@@ -39,6 +41,7 @@ private sealed interface CreditDialog {
 
 private const val COMMENT_PLACEHOLDER = "z. B. 10 € per PayPal oder Milch gekauft"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreditTab(container: AppContainer) {
     var reload by remember { mutableIntStateOf(0) }
@@ -47,23 +50,29 @@ internal fun CreditTab(container: AppContainer) {
 
     LaunchedEffect(reload) { rows = container.adminService.balances() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    AdminPage(scroll = false) {
         Text("Guthaben", style = MaterialTheme.typography.headlineMedium)
         Text(
             "Summe aller Guthaben: ${formatEuroAdmin(rows.sumOf { it.balanceCents })}",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rows, key = { it.user.id }) { row ->
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            row.user.name + if (row.user.active) "" else " (inaktiv)",
-                            style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(2f),
-                        )
-                        Text(formatEuroAdmin(row.balanceCents), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdminCard {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                row.user.name + if (row.user.active) "" else " (inaktiv)",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                            )
+                            Text(formatEuroAdmin(row.balanceCents), style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             TonalButton("Gutschrift", { dialog = CreditDialog.Credit(row) })
                             TonalButton("Korrektur", { dialog = CreditDialog.Correction(row) })
                             TonalButton("Kontoauszug", { dialog = CreditDialog.Statement(row) })
@@ -153,15 +162,15 @@ private fun StatementDialog(container: AppContainer, user: UserBalance, onDismis
         when {
             list == null -> Text("Lade ...")
             list.isEmpty() -> Text("Keine Buchungen")
-            else -> LazyColumn(Modifier.fillMaxWidth().padding(0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                items(list, key = { it.id }) { t ->
-                    Column {
-                        Row {
-                            Text(format.format(t.timestamp), modifier = Modifier.weight(2f))
-                            Text(t.type.label(), modifier = Modifier.weight(1.5f))
-                            Text(t.productId?.let { productNames[it] } ?: "", modifier = Modifier.weight(1.5f))
-                            Text(formatEuroAdmin(t.amountCents), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                list.forEach { t ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(format.format(t.timestamp), modifier = Modifier.weight(1f))
+                            Text(formatEuroAdmin(t.amountCents), fontWeight = FontWeight.Bold)
                         }
+                        val what = listOfNotNull(t.type.label(), t.productId?.let { productNames[it] }).joinToString(" · ")
+                        Text(what, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!t.comment.isNullOrBlank()) {
                             Text(t.comment!!, style = MaterialTheme.typography.bodySmall)
                         }

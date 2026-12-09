@@ -1,7 +1,6 @@
 package coffee.tracker.ui.admin
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,12 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -36,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coffee.tracker.AppContainer
 import kotlinx.coroutines.delay
@@ -139,7 +136,6 @@ private fun SideNav(tab: AdminTab, onSelect: (AdminTab) -> Unit, onExit: () -> U
 }
 
 /** Phone: title + compact exit button, scrollable tab row below. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TopNav(tab: AdminTab, onSelect: (AdminTab) -> Unit, onExit: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
@@ -155,26 +151,21 @@ private fun TopNav(tab: AdminTab, onSelect: (AdminTab) -> Unit, onExit: () -> Un
                 modifier = Modifier.height(40.dp),
             ) { Text("Beenden") }
         }
-        PrimaryScrollableTabRow(
-            selectedTabIndex = tab.ordinal,
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            edgePadding = 8.dp,
-            indicator = {},
-            divider = {},
+        // Pill buttons like the tablet side navigation, so the phone tabs are round as well.
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AdminTab.entries.forEach { t ->
-                val selected = t == tab
-                Tab(
-                    selected = selected,
-                    onClick = { onSelect(t) },
-                    modifier = Modifier.background(
-                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    ),
-                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(t.title, maxLines = 1) },
-                )
+                val modifier = Modifier.height(44.dp)
+                val padding = PaddingValues(horizontal = 18.dp, vertical = 0.dp)
+                if (t == tab) {
+                    Button(onClick = { onSelect(t) }, contentPadding = padding, modifier = modifier) { Text(t.title, maxLines = 1) }
+                } else {
+                    FilledTonalButton(onClick = { onSelect(t) }, colors = adminTonalButtonColors(), contentPadding = padding, modifier = modifier) {
+                        Text(t.title, maxLines = 1)
+                    }
+                }
             }
         }
     }

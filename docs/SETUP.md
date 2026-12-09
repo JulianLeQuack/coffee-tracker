@@ -15,7 +15,7 @@ sein. Ohne Device Owner läuft die App ganz normal (ohne Sperre), z. B. zum Entw
 ## 2. App installieren und Device Owner setzen
 
 ```
-adb install -r kaffee-kiosk-v0.1.N.apk   # aus den GitHub-Releases
+adb install -r kaffee-kiosk-vX.Y.Z.apk   # aus den GitHub-Releases
 adb shell dpm set-device-owner coffee.tracker/.kiosk.CoffeeDeviceAdminReceiver
 ```
 

@@ -172,7 +172,6 @@ private fun ProductGrid(
     gap: androidx.compose.ui.unit.Dp,
     onTap: (Product) -> Unit,
 ) {
-    val typo = MaterialTheme.typography
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         tiles.chunked(columns).forEach { rowTiles ->
             Row(
@@ -187,36 +186,7 @@ private fun ProductGrid(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxHeight(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            productIconRes(tile.product.name)?.let { icon ->
-                                // Shrinks on short tiles (weight without fill), capped on large ones.
-                                Image(
-                                    painter = painterResource(icon),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .heightIn(max = if (compact) 72.dp else 128.dp)
-                                        .aspectRatio(1f)
-                                        .alpha(if (tile.enabled) 1f else 0.38f),
-                                )
-                                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-                            }
-                            Text(
-                                tile.product.name,
-                                style = if (compact) typo.titleLarge else typo.headlineMedium,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                            )
-                            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-                            Text(
-                                formatEuro(tile.product.priceCents),
-                                style = if (compact) typo.titleMedium else typo.titleLarge,
-                            )
-                        }
+                        ProductTileContent(tile, compact)
                     }
                 }
                 repeat(columns - rowTiles.size) { Spacer(Modifier.weight(1f)) }
@@ -322,3 +292,66 @@ private fun HistoryView(entries: List<HistoryEntry>, compact: Boolean, onBack: (
         ) { Text("Zurück") }
     }
 }
+
+/**
+ * Icon, name and price of one tile. Tall tiles stack them; short, wide tiles (phone in
+ * landscape) put the icon left of the text, so it stays large instead of being squeezed.
+ */
+@Composable
+private fun ProductTileContent(tile: ProductTile, compact: Boolean) {
+    val typo = MaterialTheme.typography
+    val icon = productIconRes(tile.product.name)
+    val iconAlpha = if (tile.enabled) 1f else 0.38f
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val sideBySide = icon != null && maxHeight < SIDE_BY_SIDE_BELOW && maxWidth >= maxHeight * 2
+        val iconSize = (maxHeight - 8.dp).coerceIn(24.dp, 96.dp) // read here: RowScope hides the constraints
+        if (sideBySide && icon != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Image(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize).alpha(iconAlpha),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text(tile.product.name, style = if (compact) typo.titleLarge else typo.headlineMedium, maxLines = 2)
+                    Text(formatEuro(tile.product.priceCents), style = if (compact) typo.titleMedium else typo.titleLarge)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (icon != null) {
+                    // Shrinks on short tiles (weight without fill), capped on large ones.
+                    Image(
+                        painter = painterResource(icon),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(max = if (compact) 72.dp else 128.dp)
+                            .aspectRatio(1f)
+                            .alpha(iconAlpha),
+                    )
+                    Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                }
+                Text(
+                    tile.product.name,
+                    style = if (compact) typo.titleLarge else typo.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+                Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
+                Text(
+                    formatEuro(tile.product.priceCents),
+                    style = if (compact) typo.titleMedium else typo.titleLarge,
+                )
+            }
+        }
+    }
+}
+
+/** Below this tile height the icon moves next to the text (if the tile is wide enough). */
+private val SIDE_BY_SIDE_BELOW = 140.dp

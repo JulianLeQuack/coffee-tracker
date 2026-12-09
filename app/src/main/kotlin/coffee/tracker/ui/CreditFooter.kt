@@ -1,5 +1,6 @@
 package coffee.tracker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,9 @@ fun WithCreditFooter(content: @Composable () -> Unit) {
 
 @Composable
 fun CreditFooter(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.fillMaxWidth().height(24.dp).background(MaterialTheme.colorScheme.background),
+        , contentAlignment = Alignment.Center) {
         Text(
             CREDIT_TEXT,
             fontSize = 11.sp,

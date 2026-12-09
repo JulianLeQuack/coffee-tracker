@@ -52,7 +52,7 @@ Dateien-App antippen und die Installation aus unbekannten Quellen für diese App
 
 ### 3. Erster Start
 
-Beim ersten Start legt die App eine 6-stellige Admin-PIN fest und die sechs Standard-Kaffees an.
+Beim ersten Start legt die App eine 6-stellige Admin-PIN fest und die fünf Standard-Kaffees an (Cappuccino, Espresso, Kaffee, Espresso 2x, Kaffee 2x).
 Danach im Admin-Modus (Schloss-Symbol auf dem PIN-Bildschirm) Preise, PayPal.me-Link, Nutzer und
 den USB-Exportordner einrichten.
 

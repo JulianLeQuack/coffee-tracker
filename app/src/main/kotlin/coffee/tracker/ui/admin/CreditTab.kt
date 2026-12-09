@@ -171,8 +171,8 @@ private fun StatementDialog(container: AppContainer, user: UserBalance, onDismis
                         }
                         val what = listOfNotNull(t.type.label(), t.productId?.let { productNames[it] }).joinToString(" · ")
                         Text(what, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (!t.comment.isNullOrBlank()) {
-                            Text(t.comment!!, style = MaterialTheme.typography.bodySmall)
+                        t.comment?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
                         }
                         HorizontalDivider()
                     }

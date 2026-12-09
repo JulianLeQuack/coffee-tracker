@@ -304,12 +304,13 @@ private fun ProductTileContent(tile: ProductTile, compact: Boolean) {
     val iconAlpha = if (tile.enabled) 1f else 0.38f
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val sideBySide = icon != null && maxHeight < SIDE_BY_SIDE_BELOW && maxWidth >= maxHeight * 2
+        val iconSize = (maxHeight - 8.dp).coerceIn(24.dp, 96.dp) // read here: RowScope hides the constraints
         if (sideBySide && icon != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Image(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    modifier = Modifier.size((maxHeight - 8.dp).coerceIn(24.dp, 96.dp)).alpha(iconAlpha),
+                    modifier = Modifier.size(iconSize).alpha(iconAlpha),
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.Start) {

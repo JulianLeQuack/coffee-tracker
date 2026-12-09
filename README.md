@@ -15,7 +15,7 @@ USB-Stick exportiert.
 **Variante A: fertige APK aus den Releases (empfohlen)**
 
 Unter [Releases](https://github.com/JulianLeQuack/coffee-tracker/releases) die neueste Datei
-`kaffee-kiosk-v0.1.N.apk` herunterladen. Alle Releases sind mit demselben Schlüssel signiert,
+`kaffee-kiosk-vX.Y.Z.apk` herunterladen. Alle Releases sind mit demselben Schlüssel signiert,
 Updates lassen sich also einfach darüber installieren, ohne dass Daten verloren gehen.
 
 Zum Ausprobieren eines Pull Requests gibt es zusätzlich bei jedem CI-Lauf unter **Actions >
@@ -44,7 +44,7 @@ Die APK liegt dann unter `app/build/outputs/apk/debug/app-debug.apk`.
 3. Gerät per USB anschließen und die Nachfrage am Gerät bestätigen.
 4. Installieren (adb gehört zu den Android SDK Platform-Tools):
    ```
-   adb install -r kaffee-kiosk-v0.1.N.apk
+   adb install -r kaffee-kiosk-vX.Y.Z.apk
    ```
 
 **Ohne Rechner:** APK auf das Gerät kopieren (z. B. per USB-Stick oder Download), in der
@@ -81,8 +81,12 @@ oder 17).
 ## Releases
 
 Jeder Merge auf `main` erzeugt automatisch ein neues Release mit der fertigen APK
-(`kaffee-kiosk-v0.1.N.apk`). Einrichten muss man dafür nichts. Manuell geht es auch über
+(`kaffee-kiosk-vX.Y.Z.apk`). Einrichten muss man dafür nichts. Manuell geht es auch über
 *Actions > Release > Run workflow*.
+
+Die Versionsnummer kommt aus der Datei `VERSION` (Haupt- und Nebenversion, z. B. `1.0`). Die letzte
+Stelle zählt pro Release hoch: 1.0.0, 1.0.1, … Für einen Sprung auf 1.1 oder 2.0 genügt es,
+`VERSION` zu ändern.
 
 Alle Releases sind mit demselben festen Schlüssel aus `app/signing/` signiert. Dadurch lässt sich
 jede neue Version als Update über die alte installieren, ohne dass Daten verloren gehen.
@@ -101,3 +105,8 @@ App auf dem Tablet neu installiert werden, und dabei gehen alle Daten verloren.
 
 Die CI baut und testet jeden Pull Request und prüft alle Abhängigkeiten mit OSV-Scanner auf
 bekannte Sicherheitslücken (zusätzlich wöchentlich). Dependabot hält die Versionen aktuell.
+
+## Lizenz
+
+Copyright 2026 Kaffee Mafia von Andi, Julian und Sabrina. Veröffentlicht unter der
+[Apache License 2.0](LICENSE), siehe auch [NOTICE](NOTICE).

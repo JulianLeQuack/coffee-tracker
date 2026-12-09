@@ -23,7 +23,7 @@ android {
         targetSdk = 37
         // The release workflow passes -PversionCode / -PversionName; local builds use the defaults.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.0-dev"
+        versionName = providers.gradleProperty("versionName").orNull ?: "1.0.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -1,6 +1,11 @@
 package coffee.tracker.core.export
 
 import coffee.tracker.core.admin.UserBalance
+import coffee.tracker.core.model.Cents
+import coffee.tracker.core.model.Product
+import coffee.tracker.core.model.Settings
+import coffee.tracker.core.model.Transaction
+import coffee.tracker.core.model.User
 import coffee.tracker.core.repo.LedgerRepository
 import java.time.Clock
 import java.time.Instant
@@ -40,8 +45,8 @@ class ExportService(
         val now = clock.instant()
         try {
             val written = doExport(now)
-            val settings = repo.settings()
-            repo.saveSettings(settings.copy(lastExportAt = now))
+            // Read-modify-write in one transaction so a settings change made meanwhile is kept.
+            repo.atomically { repo.saveSettings(repo.settings().copy(lastExportAt = now)) }
             ExportReport.Success(written, now)
         } catch (e: CancellationException) {
             throw e
@@ -50,17 +55,38 @@ class ExportService(
         }
     }
 
+    /** A consistent view of the data, read in one transaction (a booking cannot land in between). */
+    private class Snapshot(
+        val settings: Settings,
+        val users: List<User>,
+        val products: List<Product>,
+        val transactions: List<Transaction>,
+        val balances: Map<String, Cents>,
+    )
+
     private suspend fun doExport(now: Instant): List<String> {
-        val settings = repo.settings()
-        val users = repo.users()
-        val products = repo.products()
         val today = now.atZone(zone).toLocalDate()
         val endExclusive = startOfDay(today.plusDays(1))
+        // Only the reads are inside the transaction; the slow USB writes below are not.
+        val snap = repo.atomically {
+            val settings = repo.settings()
+            val users = repo.users()
+            Snapshot(
+                settings = settings,
+                users = users,
+                products = repo.products(),
+                transactions = repo.transactionsBetween(
+                    from = settings.lastExportAt?.let { startOfDay(it.atZone(zone).toLocalDate()) } ?: Instant.EPOCH,
+                    to = endExclusive,
+                ),
+                balances = users.associate { it.id to repo.balance(it.id) },
+            )
+        }
+        val settings = snap.settings
+        val users = snap.users
+        val products = snap.products
         val last = settings.lastExportAt
-        val transactions = repo.transactionsBetween(
-            from = last?.let { startOfDay(it.atZone(zone).toLocalDate()) } ?: Instant.EPOCH,
-            to = endExclusive,
-        )
+        val transactions = snap.transactions
         val byDay = transactions.groupBy { it.timestamp.atZone(zone).toLocalDate() }
         val firstDay = last?.atZone(zone)?.toLocalDate() ?: byDay.keys.minOrNull() ?: today
 
@@ -76,7 +102,7 @@ class ExportService(
             day = day.plusDays(1)
         }
 
-        val rows = users.map { UserBalance(it, repo.balance(it.id)) }
+        val rows = users.map { UserBalance(it, snap.balances.getValue(it.id)) }
         val usersName = UsersCsvFormat.fileName(today)
         target.write(usersName, csvFormat.encode(rows, now))
         written += usersName

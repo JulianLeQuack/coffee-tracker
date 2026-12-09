@@ -40,6 +40,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       # recordRoborazziDebug runs all unit tests and records the screenshot tests' PNGs.
       - run: ./gradlew :app:assembleDebug :app:assembleRelease :app:recordRoborazziDebug :app:lintDebug
+      # Room exports the database schema on every build. It must be committed so future
+      # migrations (and MigrationTestHelper) have the old schema; print and fail if it is not.
+      - name: Check Room schema is committed
+        run: |
+          changed=$(git status --porcelain -- app/schemas)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            for f in $(git ls-files --others --modified -- app/schemas); do
+              echo "SCHEMA-BEGIN $f"; cat "$f"; echo; echo "SCHEMA-END"
+            done
+            echo "::error::Room schema in app/schemas changed or is missing. Commit the files above."
+            exit 1
+          fi
       # Also print the screenshots into the log (base64), for reviewers that cannot download artifacts.
       - name: Print screenshots
         if: always() && github.event_name == 'pull_request'

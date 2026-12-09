@@ -6,6 +6,9 @@ import coffee.tracker.core.security.AttemptLimiter
 import coffee.tracker.core.security.PinHasher
 import java.time.Clock
 import java.time.Instant
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Outcome of a PIN login attempt. */
 sealed interface LoginResult {
@@ -28,6 +31,8 @@ class PinAuthenticator(
     private val repo: LedgerRepository,
     private val hasher: PinHasher,
     clock: Clock,
+    /** PBKDF2 is CPU-bound (one check per user), so it never runs on the caller's (UI) thread. */
+    private val hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val userLimiter = AttemptLimiter.forUser(clock)
     private val adminLimiter = AttemptLimiter.forAdmin(clock)
@@ -36,7 +41,8 @@ class PinAuthenticator(
     suspend fun loginUser(pin: String): LoginResult {
         if (!isUserPinFormat(pin)) return LoginResult.InvalidFormat
         userLimiter.lockedUntil()?.let { return LoginResult.Locked(it) }
-        val user = repo.users().firstOrNull { it.active && hasher.verify(pin, it.pinHash) }
+        val candidates = repo.users().filter { it.active }
+        val user = withContext(hashDispatcher) { candidates.firstOrNull { hasher.verify(pin, it.pinHash) } }
         return if (user != null) {
             userLimiter.recordSuccess()
             LoginResult.Success(user)
@@ -50,7 +56,8 @@ class PinAuthenticator(
         if (!isAdminPinFormat(pin)) return AdminLoginResult.InvalidFormat
         adminLimiter.lockedUntil()?.let { return AdminLoginResult.Locked(it) }
         val hash = repo.settings().adminPinHash
-        return if (hash.isNotEmpty() && hasher.verify(pin, hash)) {
+        val ok = hash.isNotEmpty() && withContext(hashDispatcher) { hasher.verify(pin, hash) }
+        return if (ok) {
             adminLimiter.recordSuccess()
             AdminLoginResult.Success
         } else {
@@ -65,8 +72,10 @@ class PinAuthenticator(
     fun adminLockedUntil(): Instant? = adminLimiter.lockedUntil()
 
     /** True if any user (active or not) other than [exceptUserId] already uses [pin]. */
-    suspend fun isUserPinTaken(pin: String, exceptUserId: String? = null): Boolean =
-        repo.users().any { it.id != exceptUserId && hasher.verify(pin, it.pinHash) }
+    suspend fun isUserPinTaken(pin: String, exceptUserId: String? = null): Boolean {
+        val others = repo.users().filter { it.id != exceptUserId }
+        return withContext(hashDispatcher) { others.any { hasher.verify(pin, it.pinHash) } }
+    }
 
     companion object {
         fun isUserPinFormat(pin: String) = pin.length == 4 && pin.all { it in '0'..'9' }

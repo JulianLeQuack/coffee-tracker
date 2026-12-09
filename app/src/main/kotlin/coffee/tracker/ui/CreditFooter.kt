@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-const val CREDIT_TEXT = "made by Kaffee Mafia von Andi, Julian und Sabrina"
+const val CREDIT_TEXT = "Kaffee Kiosk by Andi, Julian und Sabrina"
 
 /** Puts [content] above a small, always visible credit line. */
 @Composable

@@ -1,4 +1,4 @@
-# Kaffee-Kiosk
+# Kaffee Kiosk
 
 Offline-Prepaid-Abrechnung für die Büro-Kaffeemaschine auf einem Android-Tablet: PIN eingeben,
 Kaffee antippen, fertig. Alle Daten bleiben auf dem Tablet und werden einmal täglich auf einen
@@ -108,5 +108,5 @@ bekannte Sicherheitslücken (zusätzlich wöchentlich). Dependabot hält die Ver
 
 ## Lizenz
 
-Copyright 2026 Kaffee Mafia von Andi, Julian und Sabrina. Veröffentlicht unter der
+Copyright 2026 Kaffee Kiosk by Andi, Julian und Sabrina. Veröffentlicht unter der
 [Apache License 2.0](LICENSE), siehe auch [NOTICE](NOTICE).

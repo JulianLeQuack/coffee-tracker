@@ -101,54 +101,60 @@ internal fun PinContent(
 
             // Exactly half the screen each: PIN left / top, QR right / bottom.
             @Composable
+            fun CornerButton(modifier: Modifier) {
+                if (admin) {
+                    OutlinedButton(
+                        onClick = onUserMode,
+                        colors = kioskOutlinedButtonColors(),
+                        modifier = modifier.padding(4.dp).height(if (compact) 40.dp else 56.dp),
+                    ) { Text("Abbrechen") }
+                } else {
+                    val size = if (compact) 44.dp else 64.dp
+                    TextButton(
+                        onClick = onAdminMode,
+                        modifier = modifier.padding(4.dp).size(size),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        // Admin access: lock pictogram in the secondary brand colour.
+                        Icon(
+                            painter = painterResource(R.drawable.ic_admin_lock),
+                            contentDescription = "Admin-Zugang",
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(if (compact) 32.dp else 44.dp),
+                        )
+                    }
+                }
+            }
+
+            // PIN half; the admin lock (or "Abbrechen") sits in its top-left corner in both orientations.
+            @Composable
             fun PinHalf(modifier: Modifier) {
-                PinPane(
-                    state = state,
-                    compact = compact,
-                    shakeOffset = { shakeOffset.value },
-                    onDigit = onDigit,
-                    onDelete = onDelete,
-                    modifier = modifier,
-                )
+                Box(modifier = modifier) {
+                    PinPane(
+                        state = state,
+                        compact = compact,
+                        shakeOffset = { shakeOffset.value },
+                        onDigit = onDigit,
+                        onDelete = onDelete,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    CornerButton(Modifier.align(Alignment.TopStart))
+                }
             }
 
             @Composable
             fun QrHalf(modifier: Modifier) {
                 BoxWithConstraints(modifier = modifier) {
-                    val captionReserve = if (compact) 48.dp else 80.dp
                     val pad = if (compact) 12.dp else 24.dp
-                    // The corner button gets its own strip at the top so it never overlaps the QR.
-                    val cornerReserve = if (compact) 48.dp else 72.dp
-                    val qrSize = min(maxWidth - pad * 2, maxHeight - pad - cornerReserve - captionReserve)
+                    // Room for the "Guthaben aufladen:" heading above the QR code.
+                    val captionReserve = if (compact) 40.dp else 64.dp
+                    val qrSize = min(maxWidth - pad * 2, maxHeight - pad * 2 - captionReserve)
                         .coerceAtLeast(0.dp)
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(top = cornerReserve, bottom = pad),
+                        modifier = Modifier.fillMaxSize().padding(pad),
                         contentAlignment = Alignment.Center,
                     ) {
                         QrPane(paypalUrl = state.paypalUrl, qrSize = qrSize, compact = compact)
-                    }
-                    // Corner of the QR half, so it does not take keypad space.
-                    if (admin) {
-                        OutlinedButton(
-                            onClick = onUserMode,
-                            colors = kioskOutlinedButtonColors(),
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).height(if (compact) 40.dp else 56.dp),
-                        ) { Text("Abbrechen") }
-                    } else {
-                        val size = if (compact) 44.dp else 64.dp
-                        TextButton(
-                            onClick = onAdminMode,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(size),
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            // Admin access: lock pictogram in the secondary brand colour.
-                            Icon(
-                                painter = painterResource(R.drawable.ic_admin_lock),
-                                contentDescription = "Admin-Zugang",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(if (compact) 32.dp else 44.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -251,7 +257,7 @@ private fun PinPane(
     }
 }
 
-/** PayPal top-up QR with caption (or the hint that no link is configured). */
+/** PayPal top-up QR with its heading above (or the hint that no link is configured). */
 @Composable
 private fun QrPane(paypalUrl: String, qrSize: Dp, compact: Boolean, modifier: Modifier = Modifier) {
     Column(
@@ -266,12 +272,13 @@ private fun QrPane(paypalUrl: String, qrSize: Dp, compact: Boolean, modifier: Mo
                 textAlign = TextAlign.Center,
             )
         } else {
-            QrCodeImage(content = paypalUrl, modifier = Modifier.size(qrSize))
             Text(
-                "Guthaben aufladen: QR-Code scannen, Verwendungszweck: dein Name",
-                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
+                "Guthaben aufladen:",
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
             )
+            QrCodeImage(content = paypalUrl, modifier = Modifier.size(qrSize))
         }
     }
 }

@@ -30,7 +30,8 @@ fun WithCreditFooter(content: @Composable () -> Unit) {
 fun CreditFooter(modifier: Modifier = Modifier) {
     Box(
         modifier.fillMaxWidth().height(24.dp).background(MaterialTheme.colorScheme.background),
-        , contentAlignment = Alignment.Center) {
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
             CREDIT_TEXT,
             fontSize = 11.sp,

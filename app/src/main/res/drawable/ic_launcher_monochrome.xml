@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- App icon: Kaffee pictogram with "KM" (Kaffee Mafia) badge. Source: docs/piktogramme/app_icon.svg -->
+<!-- App icon: Kaffee pictogram with "KK" (Kaffee Kiosk) badge. Source: docs/piktogramme/app_icon.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -53,7 +53,7 @@
                 android:strokeLineCap="round"
                 android:strokeLineJoin="round" />
             <path
-                android:pathData="M74,35 V13 L79,25 L84,13 V35"
+                android:pathData="M74,13 V35 M84,13 L75,24 L84,35"
                 android:strokeColor="#FFFFFFFF"
                 android:strokeWidth="3.5"
                 android:strokeLineCap="round"

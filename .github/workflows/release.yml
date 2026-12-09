@@ -61,5 +61,5 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "$TAG" "$apk" \
             --target "$GITHUB_SHA" \
-            --title "Kaffee-Kiosk $TAG" \
+            --title "Kaffee Kiosk $TAG" \
             --generate-notes

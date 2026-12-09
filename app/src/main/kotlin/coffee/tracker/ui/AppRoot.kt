@@ -35,7 +35,7 @@ sealed interface Screen {
  * Contracts (implemented in ui.user and ui.admin):
  *  - SetupScreen(container, onDone)                  sets the 6-digit admin PIN on first start
  *  - PinScreen(container, onUser, onAdmin)           4-digit user PIN or lock icon -> 6-digit admin PIN; shows PayPal QR
- *  - CoffeeScreen(container, user, onDone)           6 tiles, one tap books, 5 s undo, then onDone (back to PIN)
+ *  - CoffeeScreen(container, user, onDone)           one tile per active product, one tap books, 5 s undo, then onDone (back to PIN)
  *  - AdminRoot(container, onExit)                    all admin functions, stays inside kiosk mode
  */
 @Composable

@@ -5,7 +5,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import coffee.tracker.kiosk.LocalKiosk
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,9 +31,11 @@ import androidx.compose.ui.platform.LocalContext
 import coffee.tracker.AppContainer
 import coffee.tracker.core.export.ExportReport
 import coffee.tracker.core.model.Settings
+import coffee.tracker.core.restore.RestorePoint
 import coffee.tracker.core.restore.RestoreResult
 import coffee.tracker.export.ExportFolderPermission
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
@@ -36,7 +49,10 @@ internal fun ExportTab(container: AppContainer) {
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var resultIsError by remember { mutableStateOf(false) }
-    var confirmRestore by remember { mutableStateOf(false) }
+    // Restore is two steps: pick a backup date, then confirm that date.
+    var restorePoints by remember { mutableStateOf<List<RestorePoint>?>(null) }
+    var selectedPoint by remember { mutableStateOf<RestorePoint?>(null) }
+    var confirmPoint by remember { mutableStateOf<RestorePoint?>(null) }
     val format = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm").withZone(container.zone) }
 
     LaunchedEffect(reload) { settings = container.repository.settings() }
@@ -119,26 +135,76 @@ internal fun ExportTab(container: AppContainer) {
 
         HorizontalDivider()
         Text("Wiederherstellen", style = MaterialTheme.typography.titleLarge)
-        Text("Liest den neuesten Stand (nutzer-JJJJ-MM-TT.csv und einstellungen-JJJJ-MM-TT.json) vom USB-Ordner. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
-        BigButton("Wiederherstellen", { confirmRestore = true }, enabled = folderUri != null && !busy)
+        Text("Wählt einen gesicherten Tag (nutzer-JJJJ-MM-TT.csv und einstellungen-JJJJ-MM-TT.json) im USB-Ordner aus. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
+        BigButton("Wiederherstellen", {
+            busy = true
+            result = null
+            scope.launch {
+                try {
+                    val found = container.restoreService(folderUri!!).restorePoints()
+                    if (found.isEmpty()) {
+                        result = "Keine vollständige Sicherung im USB-Ordner gefunden."
+                        resultIsError = true
+                    } else {
+                        selectedPoint = found.first()
+                        restorePoints = found
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    result = "USB-Stick nicht gefunden? (${e.message})"
+                    resultIsError = true
+                }
+                busy = false
+            }
+        }, enabled = folderUri != null && !busy)
 
         result?.let {
             Text(it, color = if (resultIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary)
         }
     }
 
-    if (confirmRestore && folderUri != null) {
+    val points = restorePoints
+    if (points != null) {
         AdminDialog(
-            title = "Wirklich wiederherstellen?", onDismiss = { confirmRestore = false }, confirmText = "Ja, alles ersetzen",
+            title = "Sicherung auswählen",
+            onDismiss = { restorePoints = null },
+            confirmText = "Weiter",
+            confirmEnabled = selectedPoint != null,
             onConfirm = {
-                confirmRestore = false
+                confirmPoint = selectedPoint
+                restorePoints = null
+            },
+        ) {
+            Text("Welcher Stand soll wiederhergestellt werden? Der neueste ist vorausgewählt.")
+            Column(Modifier.selectableGroup()) {
+                points.forEach { point ->
+                    Row(
+                        Modifier.fillMaxWidth().height(52.dp)
+                            .selectable(selected = point == selectedPoint, onClick = { selectedPoint = point }, role = Role.RadioButton),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = point == selectedPoint, onClick = null)
+                        Text(restorePointLabel(point), Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+
+    val point = confirmPoint
+    if (point != null && folderUri != null) {
+        AdminDialog(
+            title = "Stand vom ${restorePointLabel(point)} wiederherstellen?", onDismiss = { confirmPoint = null }, confirmText = "Ja, alles ersetzen",
+            onConfirm = {
+                confirmPoint = null
                 busy = true
                 result = null
                 scope.launch {
                     try {
-                        when (val r = container.restoreService(folderUri).restore()) {
+                        when (val r = container.restoreService(folderUri).restore(point)) {
                             is RestoreResult.Success -> {
-                                result = "Wiederherstellung erfolgreich: ${r.userCount} Nutzer, ${r.productCount} Produkte, ${r.carryOverCount} Übertragsbuchungen"
+                                result = "Wiederherstellung (Stand ${restorePointLabel(point)}) erfolgreich: ${r.userCount} Nutzer, ${r.productCount} Produkte, ${r.carryOverCount} Übertragsbuchungen"
                                 resultIsError = false
                             }
                             is RestoreResult.Invalid -> {
@@ -161,7 +227,13 @@ internal fun ExportTab(container: AppContainer) {
                 "Alle Daten auf dem Tablet werden ersetzt",
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error,
             )
-            Text("Nutzer, Produkte und Einstellungen werden durch den Stand auf dem USB-Stick ersetzt. Das kann nicht rückgängig gemacht werden.")
+            Text("Nutzer, Produkte und Einstellungen werden durch den Stand vom ${restorePointLabel(point)} ersetzt (${point.csvName}, ${point.jsonName}). Das kann nicht rückgängig gemacht werden.")
         }
     }
 }
+
+private val restoreDateFormat = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.GERMAN)
+
+/** "Montag, 07.12.2026", or a hint for the legacy undated files. */
+internal fun restorePointLabel(point: RestorePoint): String =
+    point.date?.let(restoreDateFormat::format) ?: "Export ohne Datum"

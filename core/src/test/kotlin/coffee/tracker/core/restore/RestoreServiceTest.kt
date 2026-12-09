@@ -141,4 +141,29 @@ class RestoreServiceTest {
         assertIs<RestoreResult.Success>(service(repo).restore())
         assertEquals(listOf("dated"), repo.users().map { it.id })
     }
+
+    @Test fun `lists complete backups newest first with legacy last`() = runTest {
+        seedTarget(listOf(UserBalance(user("legacy"), 0)), csvName = "nutzer.csv", jsonName = "einstellungen.json")
+        seedTarget(listOf(UserBalance(user("a"), 0)), csvName = "nutzer-2026-12-05.csv", jsonName = "einstellungen-2026-12-05.json")
+        seedTarget(listOf(UserBalance(user("b"), 0)), csvName = "nutzer-2026-12-07.csv", jsonName = "einstellungen-2026-12-07.json")
+        target.files["nutzer-2026-12-09.csv"] = csv.encode(listOf(UserBalance(user("lonely"), 0)), clock.instant())
+        target.files["einstellungen-2026-12-08.json.tmp"] = "garbage".toByteArray()
+        val points = service(InMemoryLedgerRepository()).restorePoints()
+        assertEquals(
+            listOf(RestorePoint(java.time.LocalDate.of(2026, 12, 7)), RestorePoint(java.time.LocalDate.of(2026, 12, 5)), RestorePoint.LEGACY),
+            points,
+        )
+    }
+
+    @Test fun `restores a chosen older date`() = runTest {
+        seedTarget(listOf(UserBalance(user("old"), 0)), csvName = "nutzer-2026-12-05.csv", jsonName = "einstellungen-2026-12-05.json")
+        seedTarget(listOf(UserBalance(user("new"), 0)), csvName = "nutzer-2026-12-07.csv", jsonName = "einstellungen-2026-12-07.json")
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore(RestorePoint(java.time.LocalDate.of(2026, 12, 5))))
+        assertEquals(listOf("old"), repo.users().map { it.id })
+    }
+
+    @Test fun `no backups gives an empty list`() = runTest {
+        assertEquals(emptyList<RestorePoint>(), service(InMemoryLedgerRepository()).restorePoints())
+    }
 }

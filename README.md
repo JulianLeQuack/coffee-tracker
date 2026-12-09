@@ -101,3 +101,8 @@ App auf dem Tablet neu installiert werden, und dabei gehen alle Daten verloren.
 
 Die CI baut und testet jeden Pull Request und prüft alle Abhängigkeiten mit OSV-Scanner auf
 bekannte Sicherheitslücken (zusätzlich wöchentlich). Dependabot hält die Versionen aktuell.
+
+## Lizenz
+
+Copyright 2026 Kaffee Mafia von Andi, Julian und Sabrina. Veröffentlicht unter der
+[Apache License 2.0](LICENSE), siehe auch [NOTICE](NOTICE).

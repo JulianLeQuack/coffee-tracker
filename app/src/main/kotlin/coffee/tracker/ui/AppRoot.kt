@@ -48,16 +48,18 @@ fun AppRoot(container: AppContainer) {
 
     // Edge-to-edge (targetSdk 37): the background fills the window, content stays clear of system bars and cutouts.
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        when (val current = screen) {
-            null -> Unit // loading settings, a few ms
-            Screen.Setup -> SetupScreen(container, onDone = { screen = Screen.Pin })
-            Screen.Pin -> PinScreen(
-                container,
-                onUser = { user -> screen = Screen.Coffee(user) },
-                onAdmin = { screen = Screen.Admin },
-            )
-            is Screen.Coffee -> CoffeeScreen(container, current.user, onDone = { screen = Screen.Pin })
-            Screen.Admin -> AdminRoot(container, onExit = { screen = Screen.Pin })
+        WithCreditFooter {
+            when (val current = screen) {
+                null -> Unit // loading settings, a few ms
+                Screen.Setup -> SetupScreen(container, onDone = { screen = Screen.Pin })
+                Screen.Pin -> PinScreen(
+                    container,
+                    onUser = { user -> screen = Screen.Coffee(user) },
+                    onAdmin = { screen = Screen.Admin },
+                )
+                is Screen.Coffee -> CoffeeScreen(container, current.user, onDone = { screen = Screen.Pin })
+                Screen.Admin -> AdminRoot(container, onExit = { screen = Screen.Pin })
+            }
         }
     }
 }

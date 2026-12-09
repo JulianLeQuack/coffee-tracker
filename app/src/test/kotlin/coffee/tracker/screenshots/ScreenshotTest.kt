@@ -1,7 +1,11 @@
 package coffee.tracker.screenshots
 
 import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -12,6 +16,7 @@ import coffee.tracker.AppContainer
 import coffee.tracker.core.model.User
 import coffee.tracker.kiosk.ExitKioskDialog
 import coffee.tracker.ui.CoffeeTheme
+import coffee.tracker.ui.WithCreditFooter
 import coffee.tracker.ui.admin.AdminRoot
 import coffee.tracker.ui.admin.SetupScreen
 import coffee.tracker.ui.user.CoffeeScreen
@@ -62,7 +67,7 @@ abstract class ScreenshotTest(private val device: String) {
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {
-        compose.setContent { CoffeeTheme(content) }
+        compose.setContent { CoffeeTheme { WithCreditFooter(content) } }
         settle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_$name.png")
     }
@@ -83,11 +88,24 @@ abstract class ScreenshotTest(private val device: String) {
     }
 
     @Test fun coffeeHistory() {
-        compose.setContent { CoffeeTheme { CoffeeScreen(container, user, onDone = {}) } }
+        compose.setContent { CoffeeTheme { WithCreditFooter { CoffeeScreen(container, user, onDone = {}) } } }
         settle()
         compose.onNodeWithText("Verlauf").performClick()
         settle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_11_coffee_verlauf.png")
+    }
+
+    /** Launcher icon foreground on its background colour, as a launcher would show it (square crop). */
+    @Test fun appIcon() = shot("12_app_icon") {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.size(216.dp).background(androidx.compose.ui.graphics.Color(0xFF003963)),
+        ) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(coffee.tracker.R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+            )
+        }
     }
 
     @Test fun exitDialog() = shot("10_kiosk_verlassen") { ExitKioskDialog(container, onExit = {}, onDismiss = {}) }

@@ -222,4 +222,16 @@ class ExportServiceTest {
         assertTrue(merged[1].contains("\"new\""))
         assertTrue(merged[2].contains("\"c\""))
     }
+
+    @Test fun `re-export repairs a damaged day log and keeps unreadable lines first`() = runTest {
+        coffeeAt("2026-12-08T08:00:00Z")
+        coffeeAt("2026-12-08T09:00:00Z")
+        success(service.export())
+        val lines = target.text("kaffee-2026-12-08.jsonl").lines().filter { it.isNotBlank() }
+        // edited on a PC: garbage line in front, first booking deleted
+        target.files["kaffee-2026-12-08.jsonl"] = ("kaputt\n" + lines[1] + "\n").toByteArray()
+        success(service.export())
+        val after = target.text("kaffee-2026-12-08.jsonl").lines().filter { it.isNotBlank() }
+        assertEquals(listOf("kaputt") + lines, after)
+    }
 }

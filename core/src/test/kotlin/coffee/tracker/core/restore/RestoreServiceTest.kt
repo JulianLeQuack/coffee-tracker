@@ -187,4 +187,14 @@ class RestoreServiceTest {
         assertIs<RestoreResult.Success>(service(newestRepo).restore())
         assertEquals(listOf("evening"), newestRepo.users().map { it.id })
     }
+
+    @Test fun `an old pair without time sorts after the timed pairs of the same day`() = runTest {
+        seedTarget(listOf(UserBalance(user("old"), 0)), csvName = "nutzer-2026-12-09.csv", jsonName = "einstellungen-2026-12-09.json")
+        seedTarget(listOf(UserBalance(user("timed"), 0)), csvName = "nutzer-2026-12-09_23-30.csv", jsonName = "einstellungen-2026-12-09_23-30.json")
+        val points = service(InMemoryLedgerRepository()).restorePoints()
+        assertEquals(listOf("2026-12-09_23-30", "2026-12-09"), points.map { it.stamp.toString() })
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore(points[1]))
+        assertEquals(listOf("old"), repo.users().map { it.id })
+    }
 }

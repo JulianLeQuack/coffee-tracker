@@ -135,7 +135,7 @@ internal fun ExportTab(container: AppContainer) {
 
         HorizontalDivider()
         Text("Wiederherstellen", style = MaterialTheme.typography.titleLarge)
-        Text("Wählt einen gesicherten Tag (nutzer-JJJJ-MM-TT.csv und einstellungen-JJJJ-MM-TT.json) im USB-Ordner aus. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
+        Text("Wählt eine Sicherung (nutzer-JJJJ-MM-TT_HH-MM.csv und einstellungen-JJJJ-MM-TT_HH-MM.json) im USB-Ordner aus. Die Buchungshistorie wird nicht wiederhergestellt; Guthaben werden als Übertrag gebucht.")
         BigButton("Wiederherstellen", {
             busy = true
             result = null
@@ -234,6 +234,9 @@ internal fun ExportTab(container: AppContainer) {
 
 private val restoreDateFormat = DateTimeFormatter.ofPattern("EEEE, dd.MM.yyyy", Locale.GERMAN)
 
-/** "Montag, 07.12.2026", or a hint for the legacy undated files. */
-internal fun restorePointLabel(point: RestorePoint): String =
-    point.date?.let(restoreDateFormat::format) ?: "Export ohne Datum"
+/** "Donnerstag, 10.12.2026, 23:30 Uhr" (older files without time: no time), or a hint for undated files. */
+internal fun restorePointLabel(point: RestorePoint): String {
+    val stamp = point.stamp ?: return "Export ohne Datum"
+    val day = restoreDateFormat.format(stamp.date)
+    return stamp.time?.let { "$day, %02d:%02d Uhr".format(it.hour, it.minute) } ?: day
+}

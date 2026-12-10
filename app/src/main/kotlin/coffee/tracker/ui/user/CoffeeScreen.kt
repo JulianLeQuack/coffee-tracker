@@ -114,6 +114,7 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
                         CoffeePhase.Loading, CoffeePhase.Booking -> Unit
                         is CoffeePhase.Selecting ->
                             if (state.showHistory) HistoryView(state.history, compact, vm::onHideHistory)
+                            else if (phase.tiles.isEmpty()) NoProducts(compact)
                             else if (phase.allDisabled) LimitReached(state.paypalUrl, compact)
                             else ProductGrid(phase.tiles, columns = if (maxWidth >= 700.dp) 3 else 2, compact, gap, vm::onProductTap)
                         is CoffeePhase.Booked -> Column(
@@ -193,6 +194,16 @@ private fun ProductGrid(
             }
         }
     }
+}
+
+/** No active product at all: not the user's limit, so no top-up hint. */
+@Composable
+private fun NoProducts(compact: Boolean) {
+    Text(
+        "Keine Produkte aktiv",
+        style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

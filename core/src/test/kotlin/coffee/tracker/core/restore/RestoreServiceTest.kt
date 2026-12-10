@@ -166,4 +166,25 @@ class RestoreServiceTest {
     @Test fun `no backups gives an empty list`() = runTest {
         assertEquals(emptyList<RestorePoint>(), service(InMemoryLedgerRepository()).restorePoints())
     }
+
+    @Test fun `timed exports are listed newest first and an older one of the same day can be restored`() = runTest {
+        seedTarget(listOf(UserBalance(user("morning"), 0)), csvName = "nutzer-2026-12-08_09-15.csv", jsonName = "einstellungen-2026-12-08_09-15.json")
+        seedTarget(listOf(UserBalance(user("evening"), 0)), csvName = "nutzer-2026-12-08_23-30.csv", jsonName = "einstellungen-2026-12-08_23-30.json")
+        seedTarget(listOf(UserBalance(user("old"), 0)), csvName = "nutzer-2026-12-07.csv", jsonName = "einstellungen-2026-12-07.json")
+        // incomplete pair: settings of a different minute
+        target.files["nutzer-2026-12-09_08-00.csv"] = csv.encode(listOf(UserBalance(user("lonely"), 0)), clock.instant())
+        target.files["einstellungen-2026-12-09_08-01.json"] = target.files.getValue("einstellungen-2026-12-07.json")
+        val svc = service(InMemoryLedgerRepository())
+        val points = svc.restorePoints()
+        assertEquals(
+            listOf("2026-12-08_23-30", "2026-12-08_09-15", "2026-12-07"),
+            points.map { it.stamp.toString() },
+        )
+        val repo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(repo).restore(points[1]))
+        assertEquals(listOf("morning"), repo.users().map { it.id })
+        val newestRepo = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(newestRepo).restore())
+        assertEquals(listOf("evening"), newestRepo.users().map { it.id })
+    }
 }

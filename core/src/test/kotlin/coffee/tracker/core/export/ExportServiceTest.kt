@@ -52,7 +52,7 @@ class ExportServiceTest {
         val report = success(service.export())
         assertEquals(listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl"), logs())
         assertEquals(
-            listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl", "nutzer-2026-12-08.csv", "einstellungen-2026-12-08.json"),
+            listOf("kaffee-2026-12-05.jsonl", "kaffee-2026-12-07.jsonl", "kaffee-2026-12-08.jsonl", "nutzer-2026-12-08_11-00.csv", "einstellungen-2026-12-08_11-00.json"),
             report.writtenFiles,
         )
         assertEquals(clock.instant(), repo.settings().lastExportAt)
@@ -63,10 +63,10 @@ class ExportServiceTest {
     @Test fun `first export without transactions writes only today and device files`() = runTest {
         success(service.export())
         assertEquals(listOf("kaffee-2026-12-08.jsonl"), logs())
-        assertTrue(target.exists("nutzer-2026-12-08.csv"))
-        assertTrue(target.exists("einstellungen-2026-12-08.json"))
-        assertFalse(target.text("einstellungen-2026-12-08.json").contains("content://usb"))
-        assertTrue(target.text("nutzer-2026-12-08.csv").contains("Anna"))
+        assertTrue(target.exists("nutzer-2026-12-08_11-00.csv"))
+        assertTrue(target.exists("einstellungen-2026-12-08_11-00.json"))
+        assertFalse(target.text("einstellungen-2026-12-08_11-00.json").contains("content://usb"))
+        assertTrue(target.text("nutzer-2026-12-08_11-00.csv").contains("Anna"))
     }
 
     @Test fun `bookings after the late export land in yesterdays file on next export`() = runTest {
@@ -115,7 +115,7 @@ class ExportServiceTest {
     @Test fun `csv contains current balances`() = runTest {
         coffeeAt("2026-12-08T08:00:00Z")
         success(service.export())
-        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer-2026-12-08.csv"))
+        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer-2026-12-08_11-00.csv"))
         assertEquals(-50L, rows.single().balanceCents)
     }
 
@@ -144,17 +144,17 @@ class ExportServiceTest {
 
     @Test fun `users and settings files are per day and older days are never touched`() = runTest {
         success(service.export())
-        val day1Csv = target.files.getValue("nutzer-2026-12-08.csv").copyOf()
+        val day1Csv = target.files.getValue("nutzer-2026-12-08_11-00.csv").copyOf()
         target.files["nutzer-2026-12-07.csv"] = "OLD".toByteArray()
         target.files["einstellungen-2026-12-07.json"] = "OLD".toByteArray()
         clock.set(Instant.parse("2026-12-09T10:00:00Z"))
         repo.upsertUser(User("u2", "Ben", "h2", -1000, true, Instant.parse("2026-02-01T00:00:00Z")))
         success(service.export())
-        assertEquals(day1Csv.toList(), target.files.getValue("nutzer-2026-12-08.csv").toList())
+        assertEquals(day1Csv.toList(), target.files.getValue("nutzer-2026-12-08_11-00.csv").toList())
         assertEquals("OLD", target.text("nutzer-2026-12-07.csv"))
         assertEquals("OLD", target.text("einstellungen-2026-12-07.json"))
-        assertTrue(target.text("nutzer-2026-12-09.csv").contains("Ben"))
-        assertTrue(target.exists("einstellungen-2026-12-09.json"))
+        assertTrue(target.text("nutzer-2026-12-09_11-00.csv").contains("Ben"))
+        assertTrue(target.exists("einstellungen-2026-12-09_11-00.json"))
     }
 
     /** Target whose writes take virtual time and record start/end events. */
@@ -176,8 +176,50 @@ class ExportServiceTest {
         val b = ExportService(repo, slow, clock, zone)
         val reports = listOf(async { a.export() }, async { b.export() }).awaitAll()
         reports.forEach { success(it) }
-        val names = listOf("kaffee-2026-12-08.jsonl", "nutzer-2026-12-08.csv", "einstellungen-2026-12-08.json")
+        val names = listOf("kaffee-2026-12-08.jsonl", "nutzer-2026-12-08_11-00.csv", "einstellungen-2026-12-08_11-00.json")
         val run = names.flatMap { listOf("start:$it", "end:$it") }
         assertEquals(run + run, slow.events)
+    }
+
+    @Test fun `every export adds a users and settings pair with its time`() = runTest {
+        success(service.export())
+        clock.set(Instant.parse("2026-12-08T22:30:00Z")) // 23:30 Berlin
+        success(service.export())
+        assertTrue(target.exists("nutzer-2026-12-08_11-00.csv"))
+        assertTrue(target.exists("nutzer-2026-12-08_23-30.csv"))
+        assertTrue(target.exists("einstellungen-2026-12-08_11-00.json"))
+        assertTrue(target.exists("einstellungen-2026-12-08_23-30.json"))
+    }
+
+    @Test fun `re-export after a same-day restore keeps the bookings already on the stick`() = runTest {
+        coffeeAt("2026-12-08T08:00:00Z")
+        coffeeAt("2026-12-08T09:00:00Z")
+        success(service.export())
+        // Restore wipes the ledger and books one carry-over; lastExportAt is reset.
+        repo.replaceAll(
+            users = repo.users(), products = repo.products(),
+            settings = repo.settings().copy(lastExportAt = null),
+            transactions = listOf(
+                Transaction("co1", Instant.parse("2026-12-08T10:30:00Z"), "u1", TransactionType.CARRY_OVER, null, -100, "Übertrag", Actor.SYSTEM, null),
+            ),
+        )
+        clock.set(Instant.parse("2026-12-08T11:00:00Z"))
+        success(service.export())
+        val ids = target.text("kaffee-2026-12-08.jsonl").lines().filter { it.isNotBlank() }
+            .map { Regex("\"id\":\"([^\"]+)\"").find(it)!!.groupValues[1] }
+        assertEquals(listOf("t1", "t2", "co1"), ids)
+    }
+
+    @Test fun `merge keeps one line per id, the fresh one wins, ordered by time`() {
+        val log = TransactionLogFormat(zone)
+        val old = "{\"id\":\"b\",\"timestamp\":\"2026-12-08T10:00:00+01:00\",\"v\":\"old\"}\n" +
+            "{\"id\":\"a\",\"timestamp\":\"2026-12-08T09:00:00+01:00\"}\n"
+        val fresh = "{\"id\":\"b\",\"timestamp\":\"2026-12-08T10:00:00+01:00\",\"v\":\"new\"}\n" +
+            "{\"id\":\"c\",\"timestamp\":\"2026-12-08T11:00:00+01:00\"}\n"
+        val merged = log.merge(old.toByteArray(), fresh.toByteArray()).toString(Charsets.UTF_8).lines().filter { it.isNotBlank() }
+        assertEquals(3, merged.size)
+        assertTrue(merged[0].contains("\"a\""))
+        assertTrue(merged[1].contains("\"new\""))
+        assertTrue(merged[2].contains("\"c\""))
     }
 }

@@ -2,7 +2,6 @@ package coffee.tracker.core.export
 
 import coffee.tracker.core.model.Product
 import coffee.tracker.core.model.Settings
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -14,18 +13,18 @@ import kotlinx.serialization.json.Json
 /** Settings and products as parsed from `einstellungen-YYYY-MM-DD.json`; device-specific fields are null. */
 data class ParsedSettings(val products: List<Product>, val settings: Settings)
 
-/** `einstellungen-YYYY-MM-DD.json` (schemaVersion 1). Never contains exportFolderUri or lastExportAt. */
+/** `einstellungen-YYYY-MM-DD_HH-MM.json` (schemaVersion 1). Never contains exportFolderUri or lastExportAt. */
 object SettingsJsonFormat {
     /** Name of the file before per-day files were introduced; only read by the restore fallback. */
     const val LEGACY_FILE_NAME = "einstellungen.json"
-    private val DATED_NAME = Regex("""^einstellungen-(\d{4}-\d{2}-\d{2})\.json$""")
+    private val STAMPED_NAME = Regex("""^einstellungen-${ExportStamp.PATTERN}\.json$""")
 
-    /** File name for the export of [date]: `einstellungen-YYYY-MM-DD.json`. */
-    fun fileName(date: LocalDate): String = "einstellungen-$date.json"
+    /** File name for the export at [stamp]: `einstellungen-YYYY-MM-DD_HH-MM.json`. */
+    fun fileName(stamp: ExportStamp): String = "einstellungen-$stamp.json"
 
-    /** The date encoded in [fileName], or null if it is not a dated settings file. */
-    fun dateOf(fileName: String): LocalDate? =
-        DATED_NAME.matchEntire(fileName)?.let { runCatching { LocalDate.parse(it.groupValues[1]) }.getOrNull() }
+    /** The export stamp in [fileName] (also the older `einstellungen-YYYY-MM-DD.json`), or null. */
+    fun stampOf(fileName: String): ExportStamp? =
+        STAMPED_NAME.matchEntire(fileName)?.let { ExportStamp.fromMatch(it.groupValues) }
 
     const val SCHEMA_VERSION = 1
 

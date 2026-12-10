@@ -3,7 +3,6 @@ package coffee.tracker.core.export
 import coffee.tracker.core.admin.UserBalance
 import coffee.tracker.core.model.User
 import java.time.Instant
-import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -98,14 +97,14 @@ class UsersCsvFormat(private val zone: ZoneId) {
     companion object {
         /** Name of the file before per-day files were introduced; only read by the restore fallback. */
         const val LEGACY_FILE_NAME = "nutzer.csv"
-        private val DATED_NAME = Regex("""^nutzer-(\d{4}-\d{2}-\d{2})\.csv$""")
+        private val STAMPED_NAME = Regex("""^nutzer-${ExportStamp.PATTERN}\.csv$""")
 
-        /** File name for the export of [date]: `nutzer-YYYY-MM-DD.csv`. */
-        fun fileName(date: LocalDate): String = "nutzer-$date.csv"
+        /** File name for the export at [stamp]: `nutzer-YYYY-MM-DD_HH-MM.csv`. */
+        fun fileName(stamp: ExportStamp): String = "nutzer-$stamp.csv"
 
-        /** The date encoded in [fileName], or null if it is not a dated users file. */
-        fun dateOf(fileName: String): LocalDate? =
-            DATED_NAME.matchEntire(fileName)?.let { runCatching { LocalDate.parse(it.groupValues[1]) }.getOrNull() }
+        /** The export stamp in [fileName] (also the older `nutzer-YYYY-MM-DD.csv`), or null. */
+        fun stampOf(fileName: String): ExportStamp? =
+            STAMPED_NAME.matchEntire(fileName)?.let { ExportStamp.fromMatch(it.groupValues) }
 
         val HEADER = listOf(
             "id", "name", "pinHash", "minBalanceCents", "balanceCents", "active", "createdAt", "exportedAt",

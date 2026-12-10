@@ -22,7 +22,7 @@ data class ProductTile(val product: Product, val enabled: Boolean)
 sealed interface CoffeePhase {
     data object Loading : CoffeePhase
 
-    /** Product selection. [allDisabled] means the limit is reached for every product. */
+    /** Product selection. [allDisabled] (with tiles) means the limit is reached for every product; no tiles = no active product. */
     data class Selecting(val tiles: List<ProductTile>) : CoffeePhase {
         val allDisabled: Boolean get() = tiles.none { it.enabled }
     }

@@ -22,12 +22,13 @@ sealed interface ExportReport {
 }
 
 /**
- * Writes daily logs (`kaffee-YYYY-MM-DD.jsonl`), `nutzer-YYYY-MM-DD.csv` and
- * `einstellungen-YYYY-MM-DD.json` to an [ExportTarget].
+ * Writes daily logs (`kaffee-YYYY-MM-DD.jsonl`), `nutzer-YYYY-MM-DD_HH-MM.csv` and
+ * `einstellungen-YYYY-MM-DD_HH-MM.json` to an [ExportTarget].
  *
  * A day's log is final once an export ran after that day ended, so only days on or after
- * the date of the last export are (re)written. The users and settings files are written
- * only for today's date (local [zone]); files of earlier days are never touched.
+ * the date of the last export are (re)written; a rewrite merges with the file already there and
+ * never drops a line. The users and settings files carry the export time (local [zone], to the
+ * minute), so every export adds a new pair and earlier ones stay untouched.
  *
  * All instances share one process-wide lock ([lock]): a manual and a scheduled export never
  * run at the same time, the second one waits and then runs normally.
@@ -96,17 +97,22 @@ class ExportService(
             val dayTx = byDay[day].orEmpty()
             if (dayTx.isNotEmpty() || day == today) {
                 val name = logFormat.fileName(day)
-                target.write(name, logFormat.encode(dayTx, users, products))
+                val fresh = logFormat.encode(dayTx, users, products)
+                // Never lose lines already on the stick (e.g. bookings exported before a same-day restore).
+                val bytes = target.read(name)?.let { logFormat.merge(it, fresh) } ?: fresh
+                target.write(name, bytes)
                 written += name
             }
             day = day.plusDays(1)
         }
 
         val rows = users.map { UserBalance(it, snap.balances.getValue(it.id)) }
-        val usersName = UsersCsvFormat.fileName(today)
+        // Users and settings carry the export time, so no export overwrites an earlier one.
+        val stamp = ExportStamp.of(now, zone)
+        val usersName = UsersCsvFormat.fileName(stamp)
         target.write(usersName, csvFormat.encode(rows, now))
         written += usersName
-        val settingsName = SettingsJsonFormat.fileName(today)
+        val settingsName = SettingsJsonFormat.fileName(stamp)
         target.write(settingsName, SettingsJsonFormat.encode(products, settings))
         written += settingsName
         return written

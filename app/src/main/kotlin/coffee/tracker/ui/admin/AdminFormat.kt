@@ -3,6 +3,7 @@ package coffee.tracker.ui.admin
 import coffee.tracker.core.admin.AdminError
 import coffee.tracker.core.model.Cents
 import coffee.tracker.core.model.TransactionType
+import coffee.tracker.ui.user.formatEuro
 import kotlin.math.abs
 
 /**
@@ -18,14 +19,14 @@ fun parseEuroToCents(input: String): Long? {
 }
 
 /** "1,50 €", "-3,20 €". */
-internal fun formatEuroAdmin(cents: Cents): String {
+internal fun formatEuroAdmin(cents: Cents): String = formatEuro(cents)
+
+/** Plain number for input fields, without thousands separator (parseEuroToCents reads it back), e.g. "-3,20". */
+internal fun centsToInput(cents: Cents): String {
     val abs = abs(cents)
     val sign = if (cents < 0) "-" else ""
-    return "$sign${abs / 100},${(abs % 100).toString().padStart(2, '0')} €"
+    return "$sign${abs / 100},${(abs % 100).toString().padStart(2, '0')}"
 }
-
-/** Plain number for input fields, e.g. "-3,20". */
-internal fun centsToInput(cents: Cents): String = formatEuroAdmin(cents).removeSuffix(" €")
 
 internal fun AdminError.message(): String = when (this) {
     AdminError.BLANK_NAME -> "Bitte einen Namen eingeben"

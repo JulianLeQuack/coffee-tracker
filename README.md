@@ -66,8 +66,9 @@ Dabei gilt:
 
 - **Ohne Kiosk-Sperre:** Der Kiosk-Modus greift nur, wenn die App als Device Owner eingerichtet
   ist, und das verlangt ein frisch zurückgesetztes Gerät. Auf dem privaten Handy also **keinen**
-  Device Owner setzen. Die App läuft dann ganz normal, Home- und Zurück-Taste funktionieren, und
-  die Lauter+Leiser-Kombination ist ohne Funktion.
+  Device Owner setzen. Die App läuft dann ganz normal, und Home- und Zurück-Taste funktionieren.
+  Lauter+Leiser (3 Sekunden gedrückt) öffnet trotzdem den Dialog „Kiosk-Modus verlassen“. Nach
+  der Admin-PIN schließt er sich nur wieder, weil gar keine Sperre aktiv ist.
 - **Querformat:** Die App ist für Tablets im Querformat gebaut. Auf dem Handy wird es eng, zum
   Ausprobieren der Abläufe reicht es aber.
 - **USB-Export:** Funktioniert mit einem USB-C-Stick oder OTG-Adapter, sofern das Handy USB-OTG
@@ -77,6 +78,20 @@ Dabei gilt:
 
 Alternativ läuft die App im Android-Emulator von Android Studio (Gerät „Pixel Tablet“, Android 16
 oder 17).
+
+## Export auf den USB-Stick
+
+Jeden Abend (Standard 23:30) und auf Knopfdruck im Admin-Bereich schreibt die App in den
+gewählten USB-Ordner:
+
+- `kaffee-JJJJ-MM-TT.jsonl`: alle Buchungen eines Tages, eine Zeile pro Buchung. Wird die Datei
+  später erneut geschrieben, bleiben alle Zeilen erhalten, die schon darin stehen.
+- `nutzer-JJJJ-MM-TT_HH-MM.csv` und `einstellungen-JJJJ-MM-TT_HH-MM.json`: Nutzer mit Guthaben
+  sowie Produkte und Einstellungen, mit Datum und Uhrzeit des Exports. Jeder Export legt ein neues
+  Paar an, ältere werden nie überschrieben.
+
+**Wiederherstellen** (Admin > Export) listet alle vollständigen Paare mit Datum und Uhrzeit, den
+neuesten zuerst. Ältere Dateien ohne Uhrzeit (`nutzer-JJJJ-MM-TT.csv`) werden weiter erkannt.
 
 ## Releases
 

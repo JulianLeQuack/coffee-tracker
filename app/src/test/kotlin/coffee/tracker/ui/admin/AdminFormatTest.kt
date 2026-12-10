@@ -36,6 +36,10 @@ class AdminFormatTest {
         assertEquals("-3,20 €", formatEuroAdmin(-320))
         assertEquals("0,05 €", formatEuroAdmin(5))
         assertEquals("-3,20", centsToInput(-320))
+        assertEquals("1.234,56 €", formatEuroAdmin(123456))
+        assertEquals("-1.000.000,00 €", formatEuroAdmin(-100000000))
+        assertEquals("1234,56", centsToInput(123456))
+        assertEquals(123456L, parseEuroToCents(centsToInput(123456)))
     }
 
     @Test

@@ -2,6 +2,7 @@ package coffee.tracker.core.restore
 
 import coffee.tracker.core.admin.UserBalance
 import coffee.tracker.core.export.ExportFormatException
+import coffee.tracker.core.export.ExportStamp
 import coffee.tracker.core.export.ExportTarget
 import coffee.tracker.core.export.ParsedSettings
 import coffee.tracker.core.export.SettingsJsonFormat
@@ -20,19 +21,27 @@ sealed interface RestoreResult {
     data class Invalid(val message: String) : RestoreResult
 }
 
-/** A restorable backup on the stick: a dated pair, or the legacy undated pair ([date] = null). */
-data class RestorePoint(val date: LocalDate?) {
-    val csvName: String get() = date?.let(UsersCsvFormat::fileName) ?: UsersCsvFormat.LEGACY_FILE_NAME
-    val jsonName: String get() = date?.let(SettingsJsonFormat::fileName) ?: SettingsJsonFormat.LEGACY_FILE_NAME
+/**
+ * A restorable backup on the stick: the users/settings pair of one export ([stamp]), or the
+ * legacy undated pair ([stamp] = null).
+ */
+data class RestorePoint(val stamp: ExportStamp?) {
+    /** A pair from before export times were added (`nutzer-YYYY-MM-DD.csv`). */
+    constructor(date: LocalDate) : this(ExportStamp(date, null))
+
+    val date: LocalDate? get() = stamp?.date
+    val csvName: String get() = stamp?.let(UsersCsvFormat::fileName) ?: UsersCsvFormat.LEGACY_FILE_NAME
+    val jsonName: String get() = stamp?.let(SettingsJsonFormat::fileName) ?: SettingsJsonFormat.LEGACY_FILE_NAME
 
     companion object {
-        val LEGACY = RestorePoint(null)
+        val LEGACY = RestorePoint(null as ExportStamp?)
     }
 }
 
 /**
- * Rebuilds the database from a chosen [RestorePoint]; by default from the newest date for which both `nutzer-YYYY-MM-DD.csv` and
- * `einstellungen-YYYY-MM-DD.json` exist; falls back to the legacy undated `nutzer.csv` +
+ * Rebuilds the database from a chosen [RestorePoint]; by default from the newest export for which
+ * both `nutzer-YYYY-MM-DD_HH-MM.csv` and `einstellungen-YYYY-MM-DD_HH-MM.json` exist (older
+ * files without the time are recognised too); falls back to the legacy undated `nutzer.csv` +
  * `einstellungen.json` if no dated pair exists. Transaction history is not restored; each
  * non-zero balance becomes one CARRY_OVER transaction.
  */
@@ -46,14 +55,14 @@ class RestoreService(
     private val csvFormat = UsersCsvFormat(zone)
 
     /**
-     * All complete backups on the stick, newest first: every date with both a users CSV and a
-     * settings JSON, then the legacy undated pair if both legacy files exist.
+     * All complete backups on the stick, newest first: every export (date and time) with both a
+     * users CSV and a settings JSON, then the legacy undated pair if both legacy files exist.
      */
     suspend fun restorePoints(): List<RestorePoint> {
         val files = target.list()
-        val usersDates = files.mapNotNull(UsersCsvFormat::dateOf).toSet()
-        val dated = files.mapNotNull(SettingsJsonFormat::dateOf).filter { it in usersDates }
-            .distinct().sortedDescending().map(::RestorePoint)
+        val usersStamps = files.mapNotNull(UsersCsvFormat::stampOf).toSet()
+        val dated = files.mapNotNull(SettingsJsonFormat::stampOf).filter { it in usersStamps }
+            .distinct().sortedDescending().map { RestorePoint(it) }
         val legacy = UsersCsvFormat.LEGACY_FILE_NAME in files && SettingsJsonFormat.LEGACY_FILE_NAME in files
         return if (legacy) dated + RestorePoint.LEGACY else dated
     }

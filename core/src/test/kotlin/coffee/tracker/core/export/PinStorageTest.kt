@@ -42,17 +42,17 @@ class PinStorageTest {
         assertIs<ExportReport.Success>(ExportService(repo, target, clock, zone).export())
 
         // users CSV: the pinHash column is a pbkdf2 hash and never a plain PIN
-        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer-2026-12-08.csv"))
+        val rows = UsersCsvFormat(zone).parse(target.files.getValue("nutzer-2026-12-08_11-00.csv"))
         assertEquals(3, rows.size.toLong())
         rows.forEach {
             assertTrue(it.user.pinHash.startsWith("pbkdf2$"), it.user.pinHash)
             assertFalse(it.user.pinHash in userPins)
         }
-        val csvFields = target.text("nutzer-2026-12-08.csv").lines().flatMap { it.split(';') }.map { it.trim('"', '﻿') }
+        val csvFields = target.text("nutzer-2026-12-08_11-00.csv").lines().flatMap { it.split(';') }.map { it.trim('"', '﻿') }
         (userPins + adminPin).forEach { assertFalse(it in csvFields, "plain PIN $it as CSV field") }
 
         // settings JSON: admin PIN hash only
-        val json = kotlinx.serialization.json.Json.parseToJsonElement(target.text("einstellungen-2026-12-08.json"))
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(target.text("einstellungen-2026-12-08_11-00.json"))
         val adminHash = (json as kotlinx.serialization.json.JsonObject)["adminPinHash"]!!
             .let { (it as kotlinx.serialization.json.JsonPrimitive).content }
         assertTrue(adminHash.startsWith("pbkdf2$"))

@@ -197,4 +197,26 @@ class RestoreServiceTest {
         assertIs<RestoreResult.Success>(service(repo).restore(points[1]))
         assertEquals(listOf("old"), repo.users().map { it.id })
     }
+
+    @Test fun `export folders and loose pairs are listed together, incomplete folders are left out`() = runTest {
+        // W13: loose pair from v1.0.6, export folders from v1.0.7, one folder without settings file
+        seedTarget(listOf(UserBalance(user("loose"), 0)), csvName = "nutzer-2026-12-09_23-30.csv", jsonName = "einstellungen-2026-12-09_23-30.json")
+        seedTarget(
+            listOf(UserBalance(user("folder"), 0)),
+            csvName = "2026-12-16_23-30/nutzer-2026-12-16_23-30.csv", jsonName = "2026-12-16_23-30/einstellungen-2026-12-16_23-30.json",
+        )
+        target.files["2026-12-17_23-30/nutzer-2026-12-17_23-30.csv"] = csv.encode(listOf(UserBalance(user("lonely"), 0)), clock.instant())
+        target.files["2026-12-17_23-30/kaffee-2026-12-17.jsonl"] = ByteArray(0)
+        val points = service(InMemoryLedgerRepository()).restorePoints()
+        assertEquals(listOf("2026-12-16_23-30", "2026-12-09_23-30"), points.map { it.stamp.toString() })
+        assertEquals(listOf("2026-12-16_23-30", null), points.map { it.folder })
+        assertEquals("2026-12-16_23-30/nutzer-2026-12-16_23-30.csv", points[0].csvPath)
+
+        val fromFolder = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(fromFolder).restore())
+        assertEquals(listOf("folder"), fromFolder.users().map { it.id })
+        val fromLoose = InMemoryLedgerRepository()
+        assertIs<RestoreResult.Success>(service(fromLoose).restore(points[1]))
+        assertEquals(listOf("loose"), fromLoose.users().map { it.id })
+    }
 }

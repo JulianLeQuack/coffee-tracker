@@ -133,10 +133,12 @@ class AdminService(
 
     suspend fun setExportTime(time: LocalTime): AdminResult<Unit> = updateSettings { it.copy(exportTime = time) }
 
-    /** All users (active and inactive) with balances, sorted by name ignoring case. */
+    /**
+     * All users with balances: first the active ones by name, then the inactive ones by name
+     * (both ignoring case). Used by the Nutzer and Guthaben tabs, so both show the same order.
+     */
     suspend fun balances(): List<UserBalance> = repo.atomically {
-        repo.users().map { UserBalance(it, repo.balance(it.id)) }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.user.name })
+        repo.users().map { UserBalance(it, repo.balance(it.id)) }.sortedWith(USER_ORDER)
     }
 
     private suspend fun updateUser(userId: String, change: (User) -> User): AdminResult<User> = repo.atomically {
@@ -163,7 +165,13 @@ class AdminService(
 
     private fun fail(error: AdminError): AdminResult.Error = AdminResult.Error(error)
 
-    private companion object {
-        const val RANDOM_PIN_TRIES = 50
+    companion object {
+        private const val RANDOM_PIN_TRIES = 50
+
+        /** Active users before inactive ones; within each group by name, ignoring case. */
+        val USER_ORDER: Comparator<UserBalance> =
+            compareBy<UserBalance> { !it.user.active }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.user.name }
+                .thenBy { it.user.id }
     }
 }

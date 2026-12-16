@@ -81,17 +81,22 @@ oder 17).
 
 ## Export auf den USB-Stick
 
-Jeden Abend (Standard 23:30) und auf Knopfdruck im Admin-Bereich schreibt die App in den
-gewählten USB-Ordner:
+Jeden Abend zur Exportzeit (Standard 23:30, nach der Uhr des Tablets) und auf Knopfdruck im
+Admin-Bereich legt die App im gewählten USB-Ordner einen neuen Exportordner an, benannt nach Datum
+und Uhrzeit des Exports, z. B. `2026-12-16_23-30/`. Darin liegen:
 
-- `kaffee-JJJJ-MM-TT.jsonl`: alle Buchungen eines Tages, eine Zeile pro Buchung. Wird die Datei
-  später erneut geschrieben, bleiben alle Zeilen erhalten, die schon darin stehen.
+- `kaffee-JJJJ-MM-TT.jsonl`: alle Buchungen eines Tages, eine Zeile pro Buchung; holt der Export
+  verpasste Tage nach, liegt je Tag eine Datei mehr im Ordner. Zeilen aus der Datei desselben Tages
+  im vorigen Exportordner bleiben erhalten.
 - `nutzer-JJJJ-MM-TT_HH-MM.csv` und `einstellungen-JJJJ-MM-TT_HH-MM.json`: Nutzer mit Guthaben
-  sowie Produkte und Einstellungen, mit Datum und Uhrzeit des Exports. Jeder Export legt ein neues
-  Paar an, ältere werden nie überschrieben.
+  sowie Produkte und Einstellungen, mit demselben Zeitstempel wie der Ordner.
 
-**Wiederherstellen** (Admin > Export) listet alle vollständigen Paare mit Datum und Uhrzeit, den
-neuesten zuerst. Ältere Dateien ohne Uhrzeit (`nutzer-JJJJ-MM-TT.csv`) werden weiter erkannt.
+Frühere Exportordner und lose Dateien älterer Versionen werden nie verändert. Ändern sich Uhrzeit
+oder Zeitzone des Tablets, plant die App den nächsten Export neu.
+
+**Wiederherstellen** (Admin > Export) listet alle vollständigen Paare aus den Exportordnern und
+lose Paare älterer Versionen mit Datum und Uhrzeit, den neuesten zuerst. Ältere Dateien ohne
+Uhrzeit (`nutzer-JJJJ-MM-TT.csv`) werden weiter erkannt.
 
 ## Releases
 

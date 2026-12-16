@@ -151,7 +151,22 @@ class AdminServiceTest {
         assertEquals(setOf(z.id, a.id, m.id), list.map { it.user.id }.toSet())
     }
 
-    private val trivial = (0..9).map { it.toString().repeat(4) } +
+    @Test fun `balances list active users first, then inactive, each alphabetically`() = runTest {
+        // AN12: aaron, Anna, Ben, Dora active; Carla, Zoe inactive.
+        val names = listOf("Dora", "Carla", "Zoe", "Ben", "aaron", "Anna")
+        val users = names.mapIndexed { i, n -> admin.createUser(n, "5${i}8$i").ok() }.associateBy { it.name }
+        admin.setActive(users.getValue("Carla").id, false).ok()
+        admin.setActive(users.getValue("Zoe").id, false).ok()
+        assertEquals(listOf("aaron", "Anna", "Ben", "Dora", "Carla", "Zoe"), admin.balances().map { it.user.name })
+
+        // AN13: deactivating moves Ben to the inactive group at once, reactivating moves him back.
+        admin.setActive(users.getValue("Ben").id, false).ok()
+        assertEquals(listOf("aaron", "Anna", "Dora", "Ben", "Carla", "Zoe"), admin.balances().map { it.user.name })
+        admin.setActive(users.getValue("Ben").id, true).ok()
+        assertEquals(listOf("aaron", "Anna", "Ben", "Dora", "Carla", "Zoe"), admin.balances().map { it.user.name })
+    }
+
+    private val trivial =(0..9).map { it.toString().repeat(4) } +
         (0..6).map { s -> (s..s + 3).joinToString("") } + (0..6).map { s -> (s + 3 downTo s).joinToString("") }
 
     @Test fun `generated pin is four digits, not trivial and not taken`() = runTest {

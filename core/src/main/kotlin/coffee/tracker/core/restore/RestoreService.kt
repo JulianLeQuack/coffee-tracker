@@ -23,15 +23,19 @@ sealed interface RestoreResult {
 
 /**
  * A restorable backup on the stick: the users/settings pair of one export ([stamp]), or the
- * legacy undated pair ([stamp] = null).
+ * legacy undated pair ([stamp] = null). [folder] is the export folder holding the pair, or null
+ * for a pair lying loose in the USB folder (versions before 1.0.7).
  */
-data class RestorePoint(val stamp: ExportStamp?) {
+data class RestorePoint(val stamp: ExportStamp?, val folder: String? = null) {
     /** A pair from before export times were added (`nutzer-YYYY-MM-DD.csv`). */
     constructor(date: LocalDate) : this(ExportStamp(date, null))
 
     val date: LocalDate? get() = stamp?.date
     val csvName: String get() = stamp?.let(UsersCsvFormat::fileName) ?: UsersCsvFormat.LEGACY_FILE_NAME
     val jsonName: String get() = stamp?.let(SettingsJsonFormat::fileName) ?: SettingsJsonFormat.LEGACY_FILE_NAME
+    /** Paths relative to the USB folder, for display. */
+    val csvPath: String get() = folder?.let { "$it/$csvName" } ?: csvName
+    val jsonPath: String get() = folder?.let { "$it/$jsonName" } ?: jsonName
 
     companion object {
         val LEGACY = RestorePoint(null as ExportStamp?)
@@ -40,8 +44,8 @@ data class RestorePoint(val stamp: ExportStamp?) {
 
 /**
  * Rebuilds the database from a chosen [RestorePoint]; by default from the newest export for which
- * both `nutzer-YYYY-MM-DD_HH-MM.csv` and `einstellungen-YYYY-MM-DD_HH-MM.json` exist (older
- * files without the time are recognised too); falls back to the legacy undated `nutzer.csv` +
+ * both `nutzer-YYYY-MM-DD_HH-MM.csv` and `einstellungen-YYYY-MM-DD_HH-MM.json` exist, in an
+ * export folder or loose in the USB folder (older files without the time are recognised too); falls back to the legacy undated `nutzer.csv` +
  * `einstellungen.json` if no dated pair exists. Transaction history is not restored; each
  * non-zero balance becomes one CARRY_OVER transaction.
  */
@@ -56,15 +60,26 @@ class RestoreService(
 
     /**
      * All complete backups on the stick, newest first: every export (date and time) with both a
-     * users CSV and a settings JSON, then the legacy undated pair if both legacy files exist.
+     * users CSV and a settings JSON, in an export folder or loose in the USB folder, then the
+     * legacy undated pair if both legacy files exist. An incomplete export folder is left out.
      */
     suspend fun restorePoints(): List<RestorePoint> {
         val files = target.list()
-        val usersStamps = files.mapNotNull(UsersCsvFormat::stampOf).toSet()
-        val dated = files.mapNotNull(SettingsJsonFormat::stampOf).filter { it in usersStamps }
-            .distinct().sortedDescending().map { RestorePoint(it) }
+        val loose = datedPairs(files).map { RestorePoint(it) }
+        val inFolders = target.folders().filter { ExportStamp.ofFolderName(it) != null }.flatMap { folder ->
+            datedPairs(target.folder(folder).list()).map { RestorePoint(it, folder) }
+        }
+        // Newest first; for the same stamp the export folder comes before a loose pair.
+        val dated = (inFolders + loose).sortedWith(
+            compareByDescending<RestorePoint> { it.stamp }.thenBy { if (it.folder != null) 0 else 1 },
+        )
         val legacy = UsersCsvFormat.LEGACY_FILE_NAME in files && SettingsJsonFormat.LEGACY_FILE_NAME in files
         return if (legacy) dated + RestorePoint.LEGACY else dated
+    }
+
+    private fun datedPairs(files: List<String>): List<ExportStamp> {
+        val usersStamps = files.mapNotNull(UsersCsvFormat::stampOf).toSet()
+        return files.mapNotNull(SettingsJsonFormat::stampOf).filter { it in usersStamps }.distinct()
     }
 
     /** Restores [point], or the newest complete backup when [point] is null. */
@@ -73,10 +88,9 @@ class RestoreService(
         val parsed: ParsedSettings
         try {
             val chosen = point ?: restorePoints().firstOrNull() ?: RestorePoint.LEGACY
-            val csvName = chosen.csvName
-            val jsonName = chosen.jsonName
-            val csv = target.read(csvName) ?: return RestoreResult.Invalid("$csvName not found")
-            val json = target.read(jsonName) ?: return RestoreResult.Invalid("$jsonName not found")
+            val dir = chosen.folder?.let(target::folder) ?: target
+            val csv = dir.read(chosen.csvName) ?: return RestoreResult.Invalid("${chosen.csvPath} not found")
+            val json = dir.read(chosen.jsonName) ?: return RestoreResult.Invalid("${chosen.jsonPath} not found")
             rows = csvFormat.parse(csv)
             parsed = SettingsJsonFormat.parse(json)
         } catch (e: ExportFormatException) {

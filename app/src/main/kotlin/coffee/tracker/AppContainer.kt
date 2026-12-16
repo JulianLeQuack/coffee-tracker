@@ -25,7 +25,8 @@ class AppContainer(context: Context) {
         Room.databaseBuilder(appContext, CoffeeDatabase::class.java, "coffee.db").build()
     val repository: LedgerRepository = RoomLedgerRepository(database)
     val clock: Clock = Clock.systemDefaultZone()
-    val zone: ZoneId = ZoneId.systemDefault()
+    /** The tablet's current time zone (read on every use, so a time zone change applies at once). */
+    val zone: ZoneId get() = ZoneId.systemDefault()
     val idGenerator: () -> String = { UUID.randomUUID().toString() }
 
     val pinHasher = PinHasher()

@@ -2,6 +2,7 @@ package coffee.tracker
 
 import android.app.Application
 import coffee.tracker.work.ExportScheduler
+import coffee.tracker.work.ScheduleReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +19,7 @@ class CoffeeApp : Application() {
         container = AppContainer(this)
         appScope.launch {
             val settings = container.repository.settings()
-            ExportScheduler.schedule(this@CoffeeApp, settings.exportTime)
+            ExportScheduler.schedule(this@CoffeeApp, settings.exportTime, ScheduleReason.APP_START)
         }
     }
 }

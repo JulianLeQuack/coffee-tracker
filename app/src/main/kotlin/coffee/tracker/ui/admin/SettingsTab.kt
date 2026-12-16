@@ -25,6 +25,7 @@ import coffee.tracker.AppContainer
 import coffee.tracker.core.admin.AdminResult
 import coffee.tracker.ui.user.formatEuro
 import coffee.tracker.work.ExportScheduler
+import coffee.tracker.work.ScheduleReason
 import java.time.LocalTime
 import kotlinx.coroutines.launch
 
@@ -138,7 +139,7 @@ internal fun SettingsTab(container: AppContainer) {
                     when (val r = admin.setExportTime(time)) {
                         is AdminResult.Ok -> {
                             exportTime = time
-                            ExportScheduler.schedule(context, time)
+                            ExportScheduler.schedule(context, time, ScheduleReason.CHANGED)
                             timeMsg = "Gespeichert"
                         }
                         is AdminResult.Error -> timeMsg = r.error.message()

@@ -4,6 +4,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +123,7 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
                             if (state.showHistory) HistoryView(state.history, compact, vm::onHideHistory)
                             else if (phase.tiles.isEmpty()) NoProducts(compact)
                             else if (phase.allDisabled) LimitReached(state.paypalUrl, compact)
-                            else ProductGrid(phase.tiles, columns = if (maxWidth >= 700.dp) 3 else 2, compact, gap, vm::onProductTap)
+                            else ProductGrid(phase.tiles, columns = if (maxWidth >= 700.dp) 3 else 2, compact, gap, vm::onProductTap, vm::onScroll)
                         is CoffeePhase.Booked -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 24.dp),
@@ -134,14 +141,13 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
                                     modifier = Modifier.padding(if (compact) 16.dp else 24.dp),
                                 )
                             }
-                            Button(
-                                onClick = vm::onUndo,
-                                modifier = Modifier.height(if (compact) 64.dp else 96.dp),
+                            // Two equal buttons in the same style: undo the booking, or book another one.
+                            Row(
+                                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 24.dp),
                             ) {
-                                Text(
-                                    "Rückgängig (${phase.secondsLeft})",
-                                    style = if (compact) typo.titleLarge else typo.headlineSmall,
-                                )
+                                ConfirmationButton("Rückgängig (${phase.secondsLeft})", compact, vm::onUndo, Modifier.weight(1f))
+                                ConfirmationButton("Weitere Buchung", compact, vm::onMore, Modifier.weight(1f))
                             }
                         }
                         CoffeePhase.Undone -> Text(
@@ -161,9 +167,30 @@ fun CoffeeScreen(container: AppContainer, user: User, onDone: () -> Unit) {
     }
 }
 
+/** One of the two equal buttons under the booking card; the text shrinks rather than wraps or clips. */
+@Composable
+private fun ConfirmationButton(text: String, compact: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
+    Button(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = modifier.height(if (compact) 64.dp else 96.dp),
+    ) {
+        Text(
+            text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize),
+        )
+    }
+}
+
 /**
- * All tiles fill the available area exactly: 3 columns on wide screens, 2 on phones in portrait,
- * tile height derived from the space (no scrolling).
+ * The tiles fill the available area exactly: 3 columns on wide screens, 2 on phones in portrait,
+ * tile height derived from the space. If that would make tiles lower than [MIN_TILE_HEIGHT]
+ * (many products), they keep that height and only the tile area scrolls; [onScroll] reports
+ * scrolling so the inactivity period can restart.
  */
 @Composable
 private fun ProductGrid(
@@ -172,29 +199,47 @@ private fun ProductGrid(
     compact: Boolean,
     gap: androidx.compose.ui.unit.Dp,
     onTap: (Product) -> Unit,
+    onScroll: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        tiles.chunked(columns).forEach { rowTiles ->
-            Row(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-            ) {
-                rowTiles.forEach { tile ->
-                    Button(
-                        onClick = { onTap(tile.product) },
-                        enabled = tile.enabled,
-                        shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) {
-                        ProductTileContent(tile, compact)
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val rows = tiles.chunked(columns)
+        val fitted = (maxHeight - gap * (rows.size - 1)) / rows.size
+        val scrolls = fitted < MIN_TILE_HEIGHT
+        val scrollState = rememberScrollState()
+        val currentOnScroll by rememberUpdatedState(onScroll)
+        LaunchedEffect(scrollState) {
+            snapshotFlow { scrollState.value }.drop(1).collect { currentOnScroll() }
+        }
+        Column(
+            modifier = if (scrolls) Modifier.fillMaxWidth().verticalScroll(scrollState) else Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            rows.forEach { rowTiles ->
+                Row(
+                    modifier = if (scrolls) Modifier.fillMaxWidth().height(MIN_TILE_HEIGHT)
+                    else Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    rowTiles.forEach { tile ->
+                        Button(
+                            onClick = { onTap(tile.product) },
+                            enabled = tile.enabled,
+                            shape = RoundedCornerShape(if (compact) 16.dp else 24.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            ProductTileContent(tile, compact)
+                        }
                     }
+                    repeat(columns - rowTiles.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(columns - rowTiles.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
+
+/** Tiles never get lower than this; below it the tile area scrolls instead. */
+private val MIN_TILE_HEIGHT = 80.dp
 
 /** No active product at all: not the user's limit, so no top-up hint. */
 @Composable

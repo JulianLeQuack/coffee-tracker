@@ -67,24 +67,28 @@ class CoffeeViewModel(
     /** Emits once when the screen should return to the PIN screen. */
     val done: Flow<Unit> = _done.receiveAsFlow()
 
-    /** One coffee per PIN entry: set on the first tap and never reset. */
+    /** One booking per selection: set on the first tap, reset only by "Weitere Buchung". */
     private var tapped = false
     private var timerJob: Job? = null
     private var inactivityJob: Job? = null
 
     init {
-        scope.launch {
-            val products = repository.products().filter { it.active }.sortedBy { it.sortOrder }
-            val balance = repository.balance(user.id)
-            val url = runCatching { repository.settings().paypalMeUrl }.getOrDefault("")
-            _state.value = CoffeeUiState(
-                phase = CoffeePhase.Selecting(tilesFor(products, balance)),
-                balance = balance,
-                limit = user.minBalanceCents,
-                paypalUrl = url,
-            )
-            restartInactivityTimer()
-        }
+        scope.launch { loadSelection() }
+    }
+
+    /** (Re)opens the product selection with fresh balance and tiles and a new inactivity period. */
+    private suspend fun loadSelection() {
+        val products = repository.products().filter { it.active }.sortedBy { it.sortOrder }
+        val balance = repository.balance(user.id)
+        val url = runCatching { repository.settings().paypalMeUrl }.getOrDefault("")
+        _state.value = CoffeeUiState(
+            phase = CoffeePhase.Selecting(tilesFor(products, balance)),
+            balance = balance,
+            limit = user.minBalanceCents,
+            paypalUrl = url,
+        )
+        tapped = false
+        restartInactivityTimer()
     }
 
     private fun restartInactivityTimer() {
@@ -145,6 +149,18 @@ class CoffeeViewModel(
         }
     }
 
+    /**
+     * "Weitere Buchung": ends the undo period of the last booking and reopens the selection for
+     * the same user without a PIN. Only possible while the undo countdown runs.
+     */
+    fun onMore() {
+        if (_state.value.phase !is CoffeePhase.Booked) return
+        timerJob?.cancel()
+        // Lock at once so a fast double tap opens the selection only once.
+        _state.value = _state.value.copy(phase = CoffeePhase.Loading)
+        timerJob = scope.launch { loadSelection() }
+    }
+
     /** "Abbrechen" on the selection screen. */
     fun onCancel() {
         if (_state.value.phase is CoffeePhase.Selecting) finish()
@@ -162,6 +178,11 @@ class CoffeeViewModel(
                 _state.value = _state.value.copy(showHistory = true, history = entries)
             }
         }
+    }
+
+    /** Scrolling the tiles (many products) counts as activity. */
+    fun onScroll() {
+        if (_state.value.phase is CoffeePhase.Selecting) restartInactivityTimer()
     }
 
     /** "Zurück": back from the history to the product grid. */

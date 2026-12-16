@@ -56,6 +56,10 @@ abstract class ScreenshotTest(private val device: String) {
         ).forEachIndexed { i, (name, price) -> admin.upsertProduct(null, name, price, true, i) }
         user = (admin.createUser("Julian", "1234") as coffee.tracker.core.admin.AdminResult.Ok).value
         admin.createUser("Anna Beispiel", "2345")
+        // Inactive users are listed after all active ones (Nutzer and Guthaben tabs).
+        val bernd = (admin.createUser("Bernd", "3456") as coffee.tracker.core.admin.AdminResult.Ok).value
+        admin.setActive(bernd.id, false)
+        admin.createUser("Zoe", "4567")
         container.bookingService.credit(user.id, 420, "5 € per PayPal")
         Unit
     }
@@ -93,6 +97,24 @@ abstract class ScreenshotTest(private val device: String) {
         compose.onNodeWithText("Verlauf").performClick()
         settle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_11_coffee_verlauf.png")
+    }
+
+    @Test fun coffeeBooked() {
+        compose.setContent { CoffeeTheme { WithCreditFooter { CoffeeScreen(container, user, onDone = {}) } } }
+        settle()
+        compose.onNodeWithText("Cappuccino").performClick()
+        settle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/${device}_13_coffee_gebucht.png")
+    }
+
+    /** 20 products, most without pictogram: tiles stay at least 80 dp high and the tile area scrolls. */
+    @Test fun coffeeManyProducts() {
+        runBlocking {
+            listOf("Heiße Schokolade", "Chai Latte", "Wasser", "Tee", "Latte Macchiato", "Kakao", "Milch", "Matcha",
+                "Eistee", "Saft", "Limo", "Cola", "Mate", "Flat White", "Ristretto")
+                .forEachIndexed { i, name -> container.adminService.upsertProduct(null, name, 20L + 10 * i, true, 5 + i) }
+        }
+        shot("14_coffee_viele_produkte") { CoffeeScreen(container, user, onDone = {}) }
     }
 
     /** Launcher icon foreground on its background colour, as a launcher would show it (square crop). */

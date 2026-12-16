@@ -24,6 +24,12 @@ data class ExportStamp(val date: LocalDate, val time: LocalTime?) : Comparable<E
             return ExportStamp(local.toLocalDate(), LocalTime.of(local.hour, local.minute))
         }
 
+        /** Stamp of an export folder name (`2026-12-16_23-30`); null for any other name. */
+        fun ofFolderName(name: String): ExportStamp? =
+            FOLDER_NAME.matchEntire(name)?.let { fromMatch(it.groupValues) }?.takeIf { it.time != null }
+
+        private val FOLDER_NAME = Regex(PATTERN)
+
         /** Regex fragment for a stamp: group 1 = date, groups 2/3 = hour/minute (optional). */
         internal const val PATTERN = """(\d{4}-\d{2}-\d{2})(?:_(\d{2})-(\d{2}))?"""
 

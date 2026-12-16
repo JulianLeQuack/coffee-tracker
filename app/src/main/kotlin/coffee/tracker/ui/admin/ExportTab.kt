@@ -114,7 +114,8 @@ internal fun ExportTab(container: AppContainer) {
                 try {
                     when (val r = container.exportService(folderUri!!).export()) {
                         is ExportReport.Success -> {
-                            result = "Export erfolgreich (${r.writtenFiles.size} Dateien):\n" + r.writtenFiles.joinToString("\n")
+                            result = "Export erfolgreich (${r.writtenFiles.size} Dateien) im Ordner ${r.folder}:\n" +
+                                r.writtenFiles.joinToString("\n")
                             resultIsError = false
                         }
                         is ExportReport.Failure -> {
@@ -227,7 +228,7 @@ internal fun ExportTab(container: AppContainer) {
                 "Alle Daten auf dem Tablet werden ersetzt",
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error,
             )
-            Text("Nutzer, Produkte und Einstellungen werden durch den Stand vom ${restorePointLabel(point)} ersetzt (${point.csvName}, ${point.jsonName}). Das kann nicht rückgängig gemacht werden.")
+            Text("Nutzer, Produkte und Einstellungen werden durch den Stand vom ${restorePointLabel(point)} ersetzt (${point.csvPath}, ${point.jsonPath}). Das kann nicht rückgängig gemacht werden.")
         }
     }
 }

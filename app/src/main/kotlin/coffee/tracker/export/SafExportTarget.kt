@@ -10,16 +10,41 @@ import java.io.IOException
 
 class ExportFolderUnavailableException(message: String) : IOException(message)
 
-/** [ExportTarget] backed by a Storage Access Framework tree (the USB stick folder). */
-class SafExportTarget(context: Context, private val treeUri: Uri) : ExportTarget {
+/**
+ * [ExportTarget] backed by a Storage Access Framework tree (the USB stick folder), or by the
+ * subfolder [subfolder] of it (an export folder), which is created on the first write.
+ */
+class SafExportTarget private constructor(
+    context: Context,
+    private val treeUri: Uri,
+    private val subfolder: String?,
+) : ExportTarget {
+    constructor(context: Context, treeUri: Uri) : this(context, treeUri, null)
+
     private val appContext = context.applicationContext
 
-    private fun root(): DocumentFile {
+    /** The chosen USB folder itself. */
+    private fun treeRoot(): DocumentFile {
         val dir = DocumentFile.fromTreeUri(appContext, treeUri)
         if (dir == null || !dir.exists() || !dir.isDirectory || !dir.canWrite()) {
             throw ExportFolderUnavailableException("Export folder not accessible (USB stick removed?): $treeUri")
         }
         return dir
+    }
+
+    /** This target's folder, or null if it is a subfolder that does not exist yet. */
+    private fun dirOrNull(): DocumentFile? {
+        val tree = treeRoot()
+        val name = subfolder ?: return tree
+        return tree.findFile(name)?.takeIf { it.isDirectory }
+    }
+
+    /** This target's folder, created if needed. */
+    private fun root(): DocumentFile {
+        val tree = treeRoot()
+        val name = subfolder ?: return tree
+        tree.findFile(name)?.let { if (it.isDirectory) return it }
+        return tree.createDirectory(name) ?: throw IOException("Cannot create folder $name in $treeUri")
     }
 
     private fun mimeFor(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
@@ -29,7 +54,7 @@ class SafExportTarget(context: Context, private val treeUri: Uri) : ExportTarget
     }
 
     override suspend fun exists(fileName: String): Boolean = withContext(Dispatchers.IO) {
-        root().findFile(fileName) != null
+        dirOrNull()?.findFile(fileName) != null
     }
 
     /**
@@ -78,13 +103,25 @@ class SafExportTarget(context: Context, private val treeUri: Uri) : ExportTarget
     }
 
     override suspend fun read(fileName: String): ByteArray? = withContext(Dispatchers.IO) {
-        val file = root().findFile(fileName) ?: return@withContext null
+        val file = dirOrNull()?.findFile(fileName) ?: return@withContext null
         appContext.contentResolver.openInputStream(file.uri)?.use { it.readBytes() }
             ?: throw IOException("Cannot open $fileName for reading")
     }
 
     override suspend fun list(): List<String> = withContext(Dispatchers.IO) {
-        root().listFiles().mapNotNull { it.name }.filterNot { it.endsWith(TMP_SUFFIX) }
+        val dir = dirOrNull() ?: return@withContext emptyList()
+        dir.listFiles().filter { it.isFile }.mapNotNull { it.name }.filterNot { it.endsWith(TMP_SUFFIX) }
+    }
+
+    override suspend fun folders(): List<String> = withContext(Dispatchers.IO) {
+        val dir = dirOrNull() ?: return@withContext emptyList()
+        dir.listFiles().filter { it.isDirectory }.mapNotNull { it.name }
+    }
+
+    /** Export folders are one level deep: only the USB folder itself has subfolders. */
+    override fun folder(name: String): ExportTarget {
+        check(subfolder == null) { "Nested export folders are not supported" }
+        return SafExportTarget(appContext, treeUri, name)
     }
 
     private companion object {

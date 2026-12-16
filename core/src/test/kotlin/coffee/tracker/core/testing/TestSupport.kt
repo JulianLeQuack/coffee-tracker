@@ -74,18 +74,34 @@ class InMemoryLedgerRepository : LedgerRepository {
     }
 }
 
-class MapExportTarget : ExportTarget {
-    val files = linkedMapOf<String, ByteArray>()
-    var failOnWrite: Boolean = false
-    val writes = mutableListOf<String>()
+/**
+ * In-memory USB folder. [files] holds every file by its path: `name` loose in the folder,
+ * `folder/name` in a subfolder. A subfolder exists as soon as it holds a file.
+ */
+class MapExportTarget private constructor(
+    val files: LinkedHashMap<String, ByteArray>,
+    val writes: MutableList<String>,
+    private val failure: BooleanArray,
+    private val prefix: String,
+) : ExportTarget {
+    constructor() : this(linkedMapOf(), mutableListOf(), booleanArrayOf(false), "")
 
-    override suspend fun exists(fileName: String): Boolean = fileName in files
+    var failOnWrite: Boolean
+        get() = failure[0]
+        set(value) { failure[0] = value }
+
+    override suspend fun exists(fileName: String): Boolean = prefix + fileName in files
     override suspend fun write(fileName: String, bytes: ByteArray) {
         if (failOnWrite) throw java.io.IOException("USB stick removed")
-        files[fileName] = bytes
-        writes += fileName
+        files[prefix + fileName] = bytes
+        writes += prefix + fileName
     }
-    override suspend fun read(fileName: String): ByteArray? = files[fileName]
-    override suspend fun list(): List<String> = files.keys.toList()
-    fun text(fileName: String): String = files.getValue(fileName).toString(Charsets.UTF_8)
+    override suspend fun read(fileName: String): ByteArray? = files[prefix + fileName]
+    override suspend fun list(): List<String> =
+        files.keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }.filter { '/' !in it }
+    override suspend fun folders(): List<String> =
+        files.keys.filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
+            .filter { '/' in it }.map { it.substringBefore('/') }.distinct()
+    override fun folder(name: String): MapExportTarget = MapExportTarget(files, writes, failure, "$prefix$name/")
+    fun text(fileName: String): String = files.getValue(prefix + fileName).toString(Charsets.UTF_8)
 }
